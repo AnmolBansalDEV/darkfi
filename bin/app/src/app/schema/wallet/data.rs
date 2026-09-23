@@ -28,6 +28,8 @@ mod android_ui_consts {
     pub const BACKARROW_BG_W: f32 = 140.;
     pub const TITLE_FONTSIZE: f32 = 46.;
     pub const SUBTITLE_FONTSIZE: f32 = 56.;
+    pub const MAIN_BALANCE_FONTSIZE: f32 = 79.;
+    pub const MAIN_BALANCE_TOKEN_SPACING: f32 = MAIN_BALANCE_FONTSIZE * 0.35;
     pub const BUTTON_FONTSIZE: f32 = 48.;
     pub const BASE_FONTSIZE: f32 = 48.;
     pub const HINT_FONTSIZE: f32 = BASE_FONTSIZE * 0.8;
@@ -116,6 +118,8 @@ mod ui_consts {
     pub const BACKARROW_BG_W: f32 = 80.;
     pub const TITLE_FONTSIZE: f32 = 15.;
     pub const SUBTITLE_FONTSIZE: f32 = 20.;
+    pub const MAIN_BALANCE_FONTSIZE: f32 = 30.;
+    pub const MAIN_BALANCE_TOKEN_SPACING: f32 = MAIN_BALANCE_FONTSIZE * 0.35;
     pub const BUTTON_FONTSIZE: f32 = 20.;
     pub const BASE_FONTSIZE: f32 = 20.;
     pub const HINT_FONTSIZE: f32 = BASE_FONTSIZE * 0.8;

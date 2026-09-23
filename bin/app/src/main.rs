@@ -598,12 +598,7 @@ async fn load_plugins(
                             .lookup_node("/window/content/wallet/main_layer/wallet_balance")
                             .unwrap();
                         balance_node
-                            .set_property_str(
-                                atom,
-                                Role::App,
-                                "text",
-                                format!("DRK {}", drk_row.balance),
-                            )
+                            .set_property_str(atom, Role::App, "text", &drk_row.balance)
                             .unwrap();
                     }
 
