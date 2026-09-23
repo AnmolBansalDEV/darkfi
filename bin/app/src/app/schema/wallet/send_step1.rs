@@ -96,6 +96,8 @@ pub async fn make(
     )
     .await;
 
+    create_separator(app, atom, &send_step1_layer, "pick_label_separator", &mut y, false).await;
+
     let send_tokens_table = create_tokentable("tokens_table");
     let prop = send_tokens_table.get_property("rect").unwrap();
     prop.set_default_f32(0, 0.).unwrap();

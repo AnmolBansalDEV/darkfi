@@ -601,15 +601,7 @@ pub async fn make(
 
     y += TITLE_PADDING * 2. + TITLE_FONTSIZE + 1.;
 
-    create_separator(
-        &app.renderer,
-        &app.redraw_trigger,
-        atom,
-        &main_layer,
-        "wallet_balance_separator",
-        &mut y,
-    )
-    .await;
+    create_separator(app, atom, &main_layer, "wallet_balance_separator", &mut y, false).await;
 
     // Receive button bg
     let node = create_vector_art("receive_btn_bg");
@@ -804,15 +796,7 @@ pub async fn make(
 
     y += PADDING_X * 2. + BUTTON_HEIGHT + 1.;
 
-    create_separator(
-        &app.renderer,
-        &app.redraw_trigger,
-        atom,
-        &main_layer,
-        "wallet_buttons_separator",
-        &mut y,
-    )
-    .await;
+    create_separator(app, atom, &main_layer, "wallet_buttons_separator", &mut y, false).await;
 
     create_title(
         app,

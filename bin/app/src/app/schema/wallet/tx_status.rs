@@ -149,15 +149,7 @@ pub async fn make(
 
     y += PADDING_Y * 2. + BASE_FONTSIZE + 1.;
 
-    create_separator(
-        &app.renderer,
-        &app.redraw_trigger,
-        atom,
-        &tx_status_layer,
-        "tx_status_separator",
-        &mut y,
-    )
-    .await;
+    create_separator(&app, atom, &tx_status_layer, "tx_status_separator", &mut y, false).await;
 
     // Transaction info text: "Sending {amount} {token_symbol} to {recipient_address}"
     let node = create_text("tx_info");
@@ -188,12 +180,12 @@ pub async fn make(
     tx_status_layer.link(node);
 
     let sep = create_separator(
-        &app.renderer,
-        &app.redraw_trigger,
+        app,
         atom,
         &tx_status_layer,
         "tx_info_separator",
         &mut 0.,
+        false,
     )
     .await;
     let prop = sep.get_property("rect").unwrap();
@@ -246,6 +238,7 @@ pub async fn make(
         "tx_status_hint_separator",
         &mut cc,
         "h - PADDING_X * 2 - BUTTON_HEIGHT",
+        false,
     )
     .await;
 

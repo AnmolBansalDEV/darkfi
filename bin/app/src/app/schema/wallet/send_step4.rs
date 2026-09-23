@@ -27,6 +27,7 @@ use crate::{
     },
     expr,
     gfx::gfxtag,
+    mesh::COLOR_PALECYAN,
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
     scene::{SceneNodePtr, Slot},
     ui::{Layer, Text},
@@ -135,15 +136,7 @@ pub async fn make(
 
     y += PADDING_Y * 2. + BASE_FONTSIZE + 1.;
 
-    create_separator(
-        &app.renderer,
-        &app.redraw_trigger,
-        atom,
-        &send_step4_layer,
-        "send_token_separator4",
-        &mut y,
-    )
-    .await;
+    create_separator(app, atom, &send_step4_layer, "send_token_separator4", &mut y, false).await;
 
     // Recipient label
     let node = create_text("send_recipient_label4");
@@ -151,11 +144,11 @@ pub async fn make(
     prop.set_default_f32(0, PADDING_X).unwrap();
     prop.set_default_f32(1, y + PADDING_Y).unwrap();
     prop.set_default_f32(2, 1000.).unwrap();
-    prop.set_default_f32(3, BASE_FONTSIZE).unwrap();
-    node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
+    prop.set_default_f32(3, SUBTITLE_FONTSIZE).unwrap();
+    node.get_property("font_size").unwrap().set_default_f32(0, SUBTITLE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "Recipient").unwrap();
     let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    prop.set_default_f32_multi(&COLOR_PALECYAN).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -170,7 +163,7 @@ pub async fn make(
         .await;
     send_step4_layer.link(node);
 
-    y += PADDING_Y * 2. + BASE_FONTSIZE + 1.;
+    y += PADDING_Y * 2. + SUBTITLE_FONTSIZE + 1.;
 
     // Recipient address value
     let recipient_addr_node = create_text("send_recipient_value4");
@@ -208,12 +201,12 @@ pub async fn make(
     let mut y_ = y.clone();
     let y2 = format!("{y} + (PADDING_Y * 2. + addr_height) + 1");
     let node = create_separator(
-        &app.renderer,
-        &app.redraw_trigger,
+        app,
         atom,
         &send_step4_layer,
         "send_amount_label_separator4",
         &mut y_,
+        false,
     )
     .await;
     let prop = node.get_property("rect").unwrap();
@@ -361,6 +354,7 @@ pub async fn make(
         "tx_fee_separator",
         &mut cc,
         "h - PADDING_X * 2 - BUTTON_HEIGHT",
+        false,
     )
     .await;
 

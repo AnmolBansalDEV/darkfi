@@ -28,7 +28,7 @@ use crate::{
     },
     expr,
     gfx::gfxtag,
-    mesh::COLOR_CYAN,
+    mesh::{COLOR_CYAN, COLOR_PALECYAN},
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
     scene::{Pimpl, SceneNodePtr, Slot},
     shape,
@@ -142,15 +142,7 @@ pub async fn make(
 
     y += PADDING_Y * 2. + BASE_FONTSIZE + 1.;
 
-    create_separator(
-        &app.renderer,
-        &app.redraw_trigger,
-        atom,
-        &send_step2_layer,
-        "send_token_separator",
-        &mut y,
-    )
-    .await;
+    create_separator(app, atom, &send_step2_layer, "send_token_separator", &mut y, false).await;
 
     // Recipient label
     let node = create_text("send_recipient_label");
@@ -158,11 +150,11 @@ pub async fn make(
     prop.set_default_f32(0, PADDING_X).unwrap();
     prop.set_default_f32(1, y + PADDING_Y).unwrap();
     prop.set_default_f32(2, 1000.).unwrap();
-    prop.set_default_f32(3, TITLE_FONTSIZE).unwrap();
-    node.get_property("font_size").unwrap().set_default_f32(0, TITLE_FONTSIZE).unwrap();
+    prop.set_default_f32(3, SUBTITLE_FONTSIZE).unwrap();
+    node.get_property("font_size").unwrap().set_default_f32(0, SUBTITLE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "Recipient").unwrap();
     let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    prop.set_default_f32_multi(&COLOR_PALECYAN).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -177,7 +169,7 @@ pub async fn make(
         .await;
     send_step2_layer.link(node);
 
-    y += PADDING_Y * 2. + BASE_FONTSIZE;
+    y += PADDING_Y * 2. + SUBTITLE_FONTSIZE;
 
     // Recipient input outline
     let node = create_vector_art("send_recipient_input_outline");

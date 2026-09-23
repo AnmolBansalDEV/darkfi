@@ -26,7 +26,8 @@ mod android_ui_consts {
     pub const BACKARROW_X: f32 = 70.;
     pub const BACKARROW_Y: f32 = 70.;
     pub const BACKARROW_BG_W: f32 = 140.;
-    pub const TITLE_FONTSIZE: f32 = 56.;
+    pub const TITLE_FONTSIZE: f32 = 46.;
+    pub const SUBTITLE_FONTSIZE: f32 = 56.;
     pub const BUTTON_FONTSIZE: f32 = 48.;
     pub const BASE_FONTSIZE: f32 = 48.;
     pub const HINT_FONTSIZE: f32 = BASE_FONTSIZE * 0.8;
@@ -35,7 +36,7 @@ mod android_ui_consts {
     pub const AMOUNT_TOKEN_SPACING: f32 = AMOUNT_FONTSIZE * 0.35;
     pub const BUTTON_HEIGHT: f32 = 200.;
     pub const TOKEN_ROW_HEIGHT: f32 = 80.;
-    pub const TITLE_PADDING: f32 = 50.;
+    pub const TITLE_PADDING: f32 = 61.;
     pub const TOKEN_NAME_OFFSET: f32 = 200.;
     pub const PADDING_X: f32 = 40.;
     pub const PADDING_Y: f32 = 30.;
@@ -113,7 +114,8 @@ mod ui_consts {
     pub const BACKARROW_X: f32 = 38.;
     pub const BACKARROW_Y: f32 = 30.;
     pub const BACKARROW_BG_W: f32 = 80.;
-    pub const TITLE_FONTSIZE: f32 = 20.;
+    pub const TITLE_FONTSIZE: f32 = 15.;
+    pub const SUBTITLE_FONTSIZE: f32 = 20.;
     pub const BUTTON_FONTSIZE: f32 = 20.;
     pub const BASE_FONTSIZE: f32 = 20.;
     pub const HINT_FONTSIZE: f32 = BASE_FONTSIZE * 0.8;
@@ -122,7 +124,7 @@ mod ui_consts {
     pub const AMOUNT_TOKEN_SPACING: f32 = AMOUNT_FONTSIZE * 0.35;
     pub const BUTTON_HEIGHT: f32 = 90.;
     pub const TOKEN_ROW_HEIGHT: f32 = 40.;
-    pub const TITLE_PADDING: f32 = 25.;
+    pub const TITLE_PADDING: f32 = 20.;
     pub const TOKEN_NAME_OFFSET: f32 = 90.;
     pub const PADDING_X: f32 = 20.;
     pub const PADDING_Y: f32 = 15.;

@@ -81,6 +81,8 @@ pub async fn make(
     )
     .await;
 
+    create_separator(app, atom, &receive_layer, "address_separator", &mut y, true).await;
+
     // Address display
     let node = create_text("receive_address");
     let addr_h_prop = node.get_property("height").unwrap();
@@ -190,6 +192,7 @@ pub async fn make(
         "receive_address_separator",
         &mut cc,
         &format!("{y} + PADDING_Y * 2 + addr_height + 1"),
+        true,
     )
     .await;
     let prop = sep.get_property("rect").unwrap();
