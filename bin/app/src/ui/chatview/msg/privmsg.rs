@@ -489,6 +489,7 @@ impl PrivMsgNode {
             sig.body_color,
             sig.font_size,
             line_height / sig.font_size,
+            0.,
             window_scale,
             Some(sig.width),
             &[],

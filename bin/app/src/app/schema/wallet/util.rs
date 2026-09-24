@@ -188,6 +188,7 @@ pub async fn create_title(
     let prop = node.get_property("text_color").unwrap();
     prop.set_default_f32_multi(&[0.6471, 0.8667, 0.8157, 1.]).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
+    node.set_property_f32(atom, Role::App, "letter_spacing", TITLE_FONTSIZE * 0.11).unwrap();
     let node = node
         .setup(|me| {
             Text::new(

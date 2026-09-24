@@ -322,6 +322,7 @@ impl Dropdown {
                     text_color,
                     font_size,
                     1.,
+                    0.,
                     window_scale,
                     None,
                     &[],

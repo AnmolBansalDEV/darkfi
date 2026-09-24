@@ -169,6 +169,7 @@ pub fn make_layout(
         text_color,
         font_size,
         lineheight,
+        0.,
         window_scale,
         width,
         underlines,
@@ -183,6 +184,7 @@ pub fn make_layout2(
     text_color: Color,
     font_size: f32,
     lineheight: f32,
+    letter_spacing: f32,
     window_scale: f32,
     width: Option<f32>,
     underlines: &[Range<usize>],
@@ -195,6 +197,7 @@ pub fn make_layout2(
         text_color,
         font_size,
         lineheight,
+        letter_spacing,
         window_scale,
         width,
         underlines,
@@ -211,6 +214,7 @@ pub fn make_layout_with_indent(
     text_color: Color,
     font_size: f32,
     lineheight: f32,
+    letter_spacing: f32,
     window_scale: f32,
     width: Option<f32>,
     underlines: &[Range<usize>],
@@ -229,6 +233,7 @@ pub fn make_layout_with_indent(
         builder.push_default(parley::StyleProperty::from(FONT_STACK));
         builder.push_default(parley::StyleProperty::Brush(text_color));
         builder.push_default(parley::StyleProperty::OverflowWrap(overflow_wrap));
+        builder.push_default(parley::StyleProperty::LetterSpacing(letter_spacing));
 
         for underline in underlines {
             builder.push(parley::StyleProperty::Underline(true), underline.clone());

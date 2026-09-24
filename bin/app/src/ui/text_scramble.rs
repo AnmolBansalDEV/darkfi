@@ -246,6 +246,7 @@ impl TextScramble {
             text_color,
             font_size,
             lineheight,
+            0.,
             window_scale,
             Some(width),
             &[],

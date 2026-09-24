@@ -538,6 +538,14 @@ pub fn create_text(name: &str) -> SceneNode {
     prop.allow_exprs();
     node.add_property(prop).unwrap();
 
+    let mut prop =
+        Property::new("letter_spacing", PropertyType::Float32, PropertySubType::Null, PERM_STYLE);
+    prop.set_ui_text("Letter Spacing", "Extra spacing between letters");
+    prop.set_defaults_f32(vec![0.]).unwrap();
+    prop.set_range_f32(-100., 1000.);
+    prop.allow_exprs();
+    node.add_property(prop).unwrap();
+
     let mut prop = Property::new("text_align", PropertyType::Enum, PropertySubType::Null, PERM_APP);
     prop.set_enum_items(vec!["start", "end", "left", "center", "right", "justify"]).unwrap();
     prop.set_defaults_str(vec!["start".to_string()]).unwrap();
