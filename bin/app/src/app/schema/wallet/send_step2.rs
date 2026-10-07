@@ -410,7 +410,7 @@ pub async fn make(
             }
             if let Some(recipient_str) = &data.recipient_str {
                 let recipient_node = sg_root.lookup_node("/window/content/wallet/send_step3_layer/send_recipient_value3").unwrap();
-                recipient_node.set_property_str(atom, Role::App, "text", recipient_str).unwrap();
+                recipient_node.set_property_str(atom, Role::App, "text", format_address(recipient_str)).unwrap();
             }
 
             // Reset error message when transitioning from step2 to step3

@@ -576,7 +576,7 @@ pub async fn make(
                     amount_token_node.set_property_str(atom, Role::App, "text", &token_symbol).unwrap();
                 }
                 if let Some(recipient_node) = sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_recipient_value4") {
-                    recipient_node.set_property_str(atom, Role::App, "text", &recipient_str).unwrap();
+                    recipient_node.set_property_str(atom, Role::App, "text", format_address(&recipient_str)).unwrap();
                 }
                 if let Some(amount_node) = sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_amount_wrapper4/send_amount_text4") {
                     amount_node.set_property_str(atom, Role::App, "text", &amount).unwrap();
