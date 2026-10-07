@@ -65,6 +65,7 @@ pub async fn update_amount_screen(
     amount_input_node: &SceneNodePtr,
     token_node: &SceneNodePtr,
     available_balance_node: Option<&SceneNodePtr>,
+    left_pad: f32,
 ) -> u64 {
     let mut cc = expr::Compiler::new();
 
@@ -80,20 +81,32 @@ pub async fn update_amount_screen(
     cc.add_const_f32("AMOUNT_WIDTH", text_width);
     cc.add_const_f32("AMOUNT_TOKEN_SPACING", AMOUNT_TOKEN_SPACING);
     cc.add_const_f32("AMOUNT_FONTSIZE", AMOUNT_FONTSIZE);
+    cc.add_const_f32("AMOUNT_LEFT_PAD", left_pad);
 
     let wrapper_rect = amount_wrapper_node.get_property("rect").unwrap();
     wrapper_rect
-        .set_expr(atom, Role::App, 0, cc.compile("(w - AMOUNT_TOTAL_WIDTH) / 2").unwrap())
+        .set_expr(
+            atom,
+            Role::App,
+            0,
+            cc.compile("(w - AMOUNT_TOTAL_WIDTH) / 2 - AMOUNT_LEFT_PAD").unwrap(),
+        )
         .unwrap();
 
     let width_code = cc.compile("AMOUNT_WIDTH").unwrap();
     let amount_rect = amount_input_node.get_property("rect").unwrap();
+    amount_rect.set_expr(atom, Role::App, 0, cc.compile("AMOUNT_LEFT_PAD").unwrap()).unwrap();
     amount_rect.set_expr(atom, Role::App, 2, width_code).unwrap();
 
     // Update token symbol position
     let token_rect = token_node.get_property("rect").unwrap();
     token_rect
-        .set_expr(atom, Role::App, 0, cc.compile("AMOUNT_TOKEN_SPACING + AMOUNT_WIDTH").unwrap())
+        .set_expr(
+            atom,
+            Role::App,
+            0,
+            cc.compile("AMOUNT_LEFT_PAD + AMOUNT_TOKEN_SPACING + AMOUNT_WIDTH").unwrap(),
+        )
         .unwrap();
 
     // Set available balance

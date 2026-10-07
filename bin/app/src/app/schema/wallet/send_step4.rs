@@ -467,6 +467,7 @@ pub async fn make(
                     &amount_text_node_clone,
                     &token_symbol_node_clone,
                     None,
+                    0.,
                 )
                 .await;
 

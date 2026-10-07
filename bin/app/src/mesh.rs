@@ -76,6 +76,8 @@ pub const COLOR_DARKTEAL: Color = [0.3686, 0.6, 0.5451, 1.];
 #[allow(dead_code)]
 pub const COLOR_PALECYAN: Color = [0.6902, 1., 1., 1.];
 #[allow(dead_code)]
+pub const COLOR_NEONGREEN: Color = [0.3647, 1., 0.6941, 1.];
+#[allow(dead_code)]
 pub const COLOR_TRANSAQUA: Color = [0.0353, 0.1294, 0.1333, 0.60];
 #[allow(dead_code)]
 pub const COLOR_TRANSTEAL: Color = [0.0902, 0.1333, 0.1333, 0.60];
