@@ -66,7 +66,7 @@ pub async fn make(
 
     y += HEADER_HEIGHT;
 
-    create_title(app, atom, &receive_layer, &window_scale, i18n_fish, "RECEIVE", "RECEIVE", &mut y)
+    create_title(app, atom, &receive_layer, &window_scale, i18n_fish, "receive", "RECEIVE", &mut y)
         .await;
 
     create_subtitle(
