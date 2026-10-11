@@ -130,10 +130,7 @@ pub async fn make(
                 .lookup_node("/window/content/wallet/send_step4_layer/send_fee_label")
             {
                 let prop = tx_fee_label.get_property("text_color").unwrap();
-                prop.set_f32(atom, Role::App, 0, COLOR_CYAN[0]).unwrap();
-                prop.set_f32(atom, Role::App, 1, COLOR_CYAN[1]).unwrap();
-                prop.set_f32(atom, Role::App, 2, COLOR_CYAN[2]).unwrap();
-                prop.set_f32(atom, Role::App, 3, COLOR_CYAN[3]).unwrap();
+                prop.set_f32(atom, Role::App, 3, 1.).unwrap();
             }
             if let Some(tx_fee_value) = sg_root_for_built
                 .lookup_node("/window/content/wallet/send_step4_layer/send_fee_value")
@@ -143,13 +140,10 @@ pub async fn make(
                         atom,
                         Role::App,
                         "text",
-                        encode_base10(fees, BALANCE_BASE10_DECIMALS),
+                        format!("{} DRK", encode_base10(fees, BALANCE_BASE10_DECIMALS)),
                     )
                     .unwrap();
                 let prop = tx_fee_value.get_property("text_color").unwrap();
-                prop.set_f32(atom, Role::App, 0, 1.).unwrap();
-                prop.set_f32(atom, Role::App, 1, 1.).unwrap();
-                prop.set_f32(atom, Role::App, 2, 1.).unwrap();
                 prop.set_f32(atom, Role::App, 3, 1.).unwrap();
             }
         }
