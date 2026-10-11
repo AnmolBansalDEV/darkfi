@@ -101,26 +101,9 @@ macro_rules! i { ($($arg:tt)*) => { info!(target: "plugin::drk", $($arg)*); } }
 macro_rules! e { ($($arg:tt)*) => { error!(target: "plugin::drk", $($arg)*); } }
 
 #[derive(Debug, Clone)]
-enum TxStatus {
-    Confirming,
-    Confirmed,
-    Error(String),
-}
-
-impl TxStatus {
-    fn text(&self) -> String {
-        match self {
-            TxStatus::Confirming => "Confirming transaction...".to_string(),
-            TxStatus::Confirmed => "Transaction confirmed".to_string(),
-            TxStatus::Error(ref err) => format!("Error sending transaction: {err}"),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
 struct TxState {
     id: Option<String>,
-    status: TxStatus,
+    confirmed: bool,
     amount: Option<String>,
     token_symbol: Option<String>,
     recipient: Option<Address>,
@@ -1039,18 +1022,18 @@ impl DrkPlugin {
         if let Some(node) = self.node.upgrade() {
             let mut data = vec![];
             state.id.clone().encode(&mut data).unwrap();
-            Some(state.status.text()).encode(&mut data).unwrap();
+            Some(state.confirmed).encode(&mut data).unwrap();
             state.amount.encode(&mut data).unwrap();
             state.token_symbol.clone().encode(&mut data).unwrap();
             state.recipient.map(|r| r.to_string()).encode(&mut data).unwrap();
             let _ = node.trigger("tx_updated", data).await;
         }
     }
-    async fn emit_tx_status_updated(&self, status: &TxStatus) {
+    async fn emit_tx_status_updated(&self, confirmed: bool) {
         if let Some(node) = self.node.upgrade() {
             let mut data = vec![];
             None::<String>.encode(&mut data).unwrap();
-            Some(status.text()).encode(&mut data).unwrap();
+            Some(confirmed).encode(&mut data).unwrap();
             None::<String>.encode(&mut data).unwrap();
             None::<String>.encode(&mut data).unwrap();
             None::<String>.encode(&mut data).unwrap();
@@ -1205,12 +1188,8 @@ impl DrkPlugin {
         };
         if let Some(send_res) = method_call.send_res {
             let mut cur = Cursor::new(vec![]);
-            let status = match status.as_str() {
-                "Broadcasted" => TxStatus::Confirming,
-                "Confirmed" => TxStatus::Confirmed,
-                _ => TxStatus::Error("unknown status".to_string()),
-            };
-            if status.text().encode(&mut cur).is_ok() {
+            let confirmed = status.as_str() == "Confirmed";
+            if confirmed.encode(&mut cur).is_ok() {
                 let _ = send_res.send(cur.into_inner()).await;
             } else {
                 e!("Failed to encode tx status");
@@ -1327,20 +1306,14 @@ impl DrkPlugin {
         let drk = self_.drk.read().await;
         if let Err(e) = drk.mark_tx_spend(&tx, &mut vec![]).await {
             e!("Failed to mark transaction coins as spent: {e}");
-            self_
-                .emit_tx_status_updated(&TxStatus::Error(
-                    "failed to mark coins as spent".to_string(),
-                ))
-                .await;
+            self_.emit_tx_status_updated(false).await;
             return true
         };
         let tx_id = match drk.broadcast_tx(&tx, &mut vec![]).await {
             Ok(t) => t,
             Err(e) => {
                 e!("Failed to broadcast transaction: {e}");
-                self_
-                    .emit_tx_status_updated(&TxStatus::Error("failed to broadcast".to_string()))
-                    .await;
+                self_.emit_tx_status_updated(false).await;
                 return true
             }
         };
@@ -1348,7 +1321,7 @@ impl DrkPlugin {
 
         let state = TxState {
             id: Some(tx_id),
-            status: TxStatus::Confirming,
+            confirmed: false,
             amount: None,
             token_symbol: None,
             recipient: None,

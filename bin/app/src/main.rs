@@ -615,9 +615,11 @@ async fn load_plugins(
                             .unwrap();
 
                         let mut cur = std::io::Cursor::new(status_data);
-                        let status_text = String::decode(&mut cur).unwrap();
-                        let status_node = tx_status_layer.lookup_node("/status").unwrap();
-                        status_node.set_property_str(atom, Role::App, "text", status_text).unwrap();
+                        if bool::decode(&mut cur).unwrap() {
+                            tx_status_layer
+                                .set_property_enum(atom, Role::App, "tx_status", "confirmed")
+                                .unwrap();
+                        }
                     }
                 }
             };
@@ -665,9 +667,7 @@ async fn load_plugins(
                 {
                     let mut tx_status_data = vec![];
                     None::<String>.encode(&mut tx_status_data).unwrap();
-                    Some("Broadcasting transaction...".to_string())
-                        .encode(&mut tx_status_data)
-                        .unwrap();
+                    None::<bool>.encode(&mut tx_status_data).unwrap();
                     Some(amount).encode(&mut tx_status_data).unwrap();
                     Some(token_symbol).encode(&mut tx_status_data).unwrap();
                     Some(recipient_str).encode(&mut tx_status_data).unwrap();
