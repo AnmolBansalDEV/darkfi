@@ -80,6 +80,8 @@ mod android_ui_consts {
     pub const ROW_HEIGHT: f32 = 80.;
     pub const COPY_WIDTH: f32 = 200.;
     pub const COPY_SCALE: f32 = 30.;
+    pub const PASTE_WIDTH: f32 = 200.;
+    pub const PASTE_SCALE: f32 = 30.;
 
     pub const CHAT_BTN_LOGO_SCALE: f32 = 80.;
     pub const CHAT_BTN_SIZE: f32 = 200.;
@@ -170,6 +172,8 @@ mod ui_consts {
     pub const ROW_HEIGHT: f32 = 80.;
     pub const COPY_WIDTH: f32 = 100.;
     pub const COPY_SCALE: f32 = 15.;
+    pub const PASTE_WIDTH: f32 = 100.;
+    pub const PASTE_SCALE: f32 = 15.;
 
     pub const CHAT_BTN_LOGO_SCALE: f32 = 40.;
     pub const CHAT_BTN_SIZE: f32 = 100.;

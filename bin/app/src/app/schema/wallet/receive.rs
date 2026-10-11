@@ -22,10 +22,11 @@ use crate::{
         App,
     },
     expr,
-    mesh::{COLOR_CYAN, COLOR_MINT_OP, COLOR_TRANSAQUA},
+    mesh::COLOR_CYAN,
     prop::{PropertyAtomicGuard, PropertyFloat32, PropertyStr, Role},
     scene::{SceneNodePtr, Slot},
     shape,
+    theme::wire_color,
     ui::{Button, Layer, Text, VectorArt, VectorShape},
     util::{clipboard, i18n::I18nBabelFish},
 };
@@ -59,8 +60,6 @@ pub async fn make(
     wallet_layer.link(receive_layer.clone());
 
     create_back_shortcut(app, atom, &receive_layer).await;
-
-    create_bg_mesh(app, atom, &receive_layer, "receive_bg").await;
 
     let mut y = 0.;
 
@@ -96,8 +95,9 @@ pub async fn make(
     node.get_property("font_size").unwrap().set_default_f32(0, BUTTON_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "").unwrap();
     node.set_property_enum(atom, Role::App, "overflow_wrap", "anywhere").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_MINT_OP).unwrap();
+    // Class wiring: the address value follows the shared wallet value token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.value_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -128,9 +128,10 @@ pub async fn make(
         expr::const_f32(0.),
         expr::load_var("w"),
         expr::load_var("h"),
-        COLOR_TRANSAQUA,
+        [0.0353, 0.1294, 0.1333, 0.60],
     );
-    addr_bg_node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = addr_bg_node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let addr_bg_node = addr_bg_node
         .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -148,7 +149,8 @@ pub async fn make(
     prop.add_depend(Role::App, &addr_h_prop, 0, "addr_height");
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let shape = shape::create_copy(COLOR_CYAN).scaled(COPY_SCALE);
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     receive_layer.link(node);

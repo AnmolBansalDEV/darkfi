@@ -63,6 +63,9 @@ pub async fn make(app: &App, content: SceneNodePtr, i18n_fish: &I18nBabelFish) {
         .await;
     content.link(wallet_layer.clone());
 
+    // Single background mesh shared by all wallet screens
+    util::create_bg_mesh(app, atom, &wallet_layer, "bg").await;
+
     // Create main wallet layer
     let _ = main::make(app, wallet_layer.clone(), i18n_fish, window_scale.clone()).await;
 

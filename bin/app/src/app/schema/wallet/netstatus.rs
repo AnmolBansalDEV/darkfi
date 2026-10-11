@@ -31,6 +31,7 @@ use crate::{
     prop::{PropertyAtomicGuard, PropertyFloat32, Role},
     scene::SceneNodePtr,
     shape,
+    theme::wire_color,
     ui::{Layer, Text, VectorArt},
     util::i18n::I18nBabelFish,
 };
@@ -72,8 +73,9 @@ pub async fn make(
     node.set_property_u32(atom, Role::App, "z_index", 3).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, PROGRESS_FONTSIZE).unwrap();
     node.set_property_enum(atom, Role::App, "text_align", "end").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the scan progress follows the shared wallet text token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 3).unwrap();
     let node = node
         .setup(|me| {

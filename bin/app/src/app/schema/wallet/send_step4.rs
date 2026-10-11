@@ -28,9 +28,9 @@ use crate::{
     },
     expr,
     gfx::gfxtag,
-    mesh::{Color, COLOR_CYAN, COLOR_NEONGREEN, COLOR_PALECYAN, COLOR_TRANSAQUA},
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
     scene::{SceneNodePtr, Slot},
+    theme::wire_color,
     ui::{Layer, Text, VectorArt, VectorShape},
     util::i18n::I18nBabelFish,
 };
@@ -77,8 +77,6 @@ pub async fn make(
     let step4_is_visible =
         PropertyBool::wrap(&send_step4_layer, Role::App, "is_visible", 0).unwrap();
 
-    create_bg_mesh(app, atom, &send_step4_layer, "send_bg4").await;
-
     let mut y = 0.;
 
     y += HEADER_HEIGHT;
@@ -95,8 +93,9 @@ pub async fn make(
     prop.set_default_f32(3, BASE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "Token").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the selected token follows the shared wallet text token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -119,8 +118,8 @@ pub async fn make(
     prop.set_default_f32(3, BASE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the token name follows the shared wallet text token
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -148,8 +147,8 @@ pub async fn make(
     prop.set_default_f32(3, SUBTITLE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, SUBTITLE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "Recipient").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_PALECYAN).unwrap();
+    // Class wiring: the recipient label follows the shared wallet label token
+    wire_color(&node, "text_color", &theme, "wallet.label_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -184,8 +183,8 @@ pub async fn make(
         .unwrap();
     recipient_addr_node.set_property_str(atom, Role::App, "text", "").unwrap();
     recipient_addr_node.set_property_enum(atom, Role::App, "overflow_wrap", "anywhere").unwrap();
-    let prop = recipient_addr_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_NEONGREEN).unwrap();
+    // Class wiring: the recipient address follows the wallet recipient token
+    wire_color(&recipient_addr_node, "text_color", &theme, "wallet.recipient_color").unwrap();
     recipient_addr_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let recipient_addr_node = recipient_addr_node
         .setup(|me| {
@@ -216,9 +215,10 @@ pub async fn make(
         expr::const_f32(0.),
         expr::load_var("w"),
         expr::load_var("h"),
-        COLOR_TRANSAQUA,
+        [0.0353, 0.1294, 0.1333, 0.60],
     );
-    addr_bg_node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = addr_bg_node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let addr_bg_node = addr_bg_node
         .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -271,8 +271,8 @@ pub async fn make(
         .unwrap()
         .set_default_f32(0, AMOUNT_FONTSIZE)
         .unwrap();
-    let prop = amount_text_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[0.5451, 1., 1., 1.]).unwrap();
+    // Class wiring: the amount text follows the shared wallet value token
+    wire_color(&amount_text_node, "text_color", &theme, "wallet.value_color").unwrap();
     amount_text_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     amount_text_node.set_property_str(atom, Role::App, "text", "0").unwrap();
     let amount_text_node = amount_text_node
@@ -302,8 +302,8 @@ pub async fn make(
         .set_default_f32(0, AMOUNT_FONTSIZE)
         .unwrap();
     token_symbol_node.set_property_str(atom, Role::App, "text", "").unwrap();
-    let prop = token_symbol_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[0.5451, 1., 1., 1.]).unwrap();
+    // Class wiring: the token symbol follows the shared wallet value token
+    wire_color(&token_symbol_node, "text_color", &theme, "wallet.value_color").unwrap();
     token_symbol_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let token_symbol_node = token_symbol_node
         .setup(|me| {
@@ -329,8 +329,9 @@ pub async fn make(
     prop.set_default_f32(3, BASE_FONTSIZE).unwrap();
     tx_fee_label_node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
     tx_fee_label_node.set_property_str(atom, Role::App, "text", "Transaction fee").unwrap();
-    let prop = tx_fee_label_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 0.]).unwrap();
+    // Class wiring: the fee label follows the wallet fee label token. The
+    // schema flips text_color alpha to 1 once the tx is built (see send.rs).
+    wire_color(&tx_fee_label_node, "text_color", &theme, "wallet.fee_label_color").unwrap();
     tx_fee_label_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let tx_fee_label_node = tx_fee_label_node
         .setup(|me| {
@@ -359,8 +360,8 @@ pub async fn make(
     tx_fee_value_node.set_property_str(atom, Role::App, "text", "0 DRK").unwrap();
     tx_fee_value_node.set_property_enum(atom, Role::App, "text_align", "end").unwrap();
     tx_fee_value_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
-    let prop = tx_fee_value_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[0.8157, 0.6275, 1., 0.]).unwrap();
+    // Class wiring: the fee value follows the wallet fee value token
+    wire_color(&tx_fee_value_node, "text_color", &theme, "wallet.fee_value_color").unwrap();
     let tx_fee_value_node = tx_fee_value_node
         .setup(|me| {
             Text::new(

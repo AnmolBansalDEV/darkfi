@@ -27,6 +27,7 @@
 
 use darkfi::system::msleep;
 use indoc::indoc;
+use std::sync::Arc;
 
 use crate::{
     app::{
@@ -55,9 +56,11 @@ use crate::{
                 BACKARROW_Y as SETTINGS_BACKARROW_Y, SETTING_LABEL_LINESPACE,
             },
             wallet::data::{
-                BACKARROW_BG_W as WALLET_BACKARROW_BG_W, BACKARROW_SCALE as WALLET_BACKARROW_SCALE,
-                BACKARROW_X as WALLET_BACKARROW_X, BACKARROW_Y as WALLET_BACKARROW_Y,
-                CHAT_BTN_MARGIN, CHAT_BTN_SIZE, FEED_HEADER_HEIGHT,
+                AMOUNT_FONTSIZE as WALLET_AMOUNT_FONTSIZE, BACKARROW_BG_W as WALLET_BACKARROW_BG_W,
+                BACKARROW_SCALE as WALLET_BACKARROW_SCALE, BACKARROW_X as WALLET_BACKARROW_X,
+                BACKARROW_Y as WALLET_BACKARROW_Y, BASE_FONTSIZE as WALLET_BASE_FONTSIZE,
+                CHAT_BTN_MARGIN, CHAT_BTN_MARGIN as WALLET_CHAT_BTN_MARGIN, CHAT_BTN_SIZE,
+                CHAT_BTN_SIZE as WALLET_CHAT_BTN_SIZE, FEED_HEADER_HEIGHT,
                 HEADER_HEIGHT as WALLET_HEADER_HEIGHT,
             },
             MAIN_MENU_HEADER_HEIGHT, VID_ASPECT_RATIO, VID_PATH,
@@ -132,6 +135,17 @@ async fn scifi_apply(ctx: &ThemeCtx) -> Result<()> {
         ("chatview.hi_bg_color", [0., 0.2, 0.2, 1.]),
         ("chatview.action_text_color", [0.5, 0.25, 0.75, 1.]),
         ("chatview.url_text_color", [0., 0.94, 1., 1.]),
+        ("wallet.text_color", [1., 1., 1., 1.]),
+        ("wallet.title_color", [0.6471, 0.8667, 0.8157, 1.]),
+        ("wallet.label_color", [0.6902, 1., 1., 1.]),
+        ("wallet.accent_color", [0., 1., 1., 1.]),
+        ("wallet.value_color", [0.5451, 1., 1., 1.]),
+        ("wallet.muted_color", [0.3686, 0.6, 0.5451, 1.]),
+        ("wallet.recipient_color", [0.3647, 1., 0.6941, 1.]),
+        ("wallet.tx_status_recipient_color", [0., 1., 0.6392, 1.]),
+        ("wallet.tx_status_value_color", [0.5451, 1., 1., 1.]),
+        ("wallet.fee_label_color", [1., 1., 1., 1.]),
+        ("wallet.fee_value_color", [0.8157, 0.6275, 1., 1.]),
     ];
     for (name, val) in tokens {
         ctx.set_shared_token_color(atom, name, *val)?;
@@ -181,14 +195,48 @@ async fn scifi_apply(ctx: &ThemeCtx) -> Result<()> {
         }
     }
 
+    // Recipient input: add radial glow
+    let node = ctx
+        .sg_root()
+        .lookup_node("/window/content/wallet/send_step2_layer/send_recipient_input_outline")
+        .unwrap();
+    let prop = node.get_property("shape").unwrap();
+    let mut shape = VectorShape::new();
+    shape.add_filled_box(
+        expr::const_f32(0.),
+        expr::const_f32(0.),
+        expr::load_var("w"),
+        expr::load_var("h"),
+        [0.0902, 0.1333, 0.1333, 0.60],
+    );
+    shape.add_radial_glow(
+        cc.compile("w / 2").unwrap(),
+        expr::load_var("h"),
+        cc.compile("w * 1.2").unwrap(),
+        cc.compile("h / 2").unwrap(),
+        8,
+        std::f32::consts::PI,
+        2. * std::f32::consts::PI,
+        [0.3, 0.5, 1., 0.25],
+    );
+    shape.add_outline(
+        expr::const_f32(0.),
+        expr::const_f32(0.),
+        expr::load_var("w"),
+        expr::load_var("h"),
+        1.,
+        [0.2, 0.2745, 0.2784, 1.],
+    );
+    ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
+
     // ------------------------------------------------------------------
     // 4. King video background (tracked structural node, reserved low
     //    z band under /window/content) plus the full-screen fade meshes
-    //    darkening it behind the chat and wallet screens
+    //    darkening it behind the chat
     // ------------------------------------------------------------------
     king_video_node(ctx).await;
     bg_fade_node(ctx, "/window/content/chat/main_chat_layer", "bg").await?;
-    bg_fade_node(ctx, "/window/content/wallet/main_layer", "wallet_bg").await?;
+
     // Feed bgs on the main wallet screen — everything (header band
     // included) renders in the one bg shape per layer, journaled so
     // unload reverts to the schema defaults:
@@ -274,8 +322,8 @@ async fn scifi_apply(ctx: &ThemeCtx) -> Result<()> {
     prop.set_default_expr(0, code).unwrap();
     let code = cc.compile(format!("h - {CHAT_BTN_SIZE} - {CHAT_BTN_MARGIN}")).unwrap();
     prop.set_default_expr(1, code).unwrap();
-    prop.set_default_f32(2, CHAT_BTN_SIZE).unwrap();
-    prop.set_default_f32(3, CHAT_BTN_SIZE).unwrap();
+    prop.set_default_f32(2, WALLET_CHAT_BTN_SIZE).unwrap();
+    prop.set_default_f32(3, WALLET_CHAT_BTN_SIZE).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 3).unwrap();
     let mut shape = VectorShape::new();
 

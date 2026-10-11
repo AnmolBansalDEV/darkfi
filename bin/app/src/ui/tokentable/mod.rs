@@ -350,6 +350,9 @@ impl UIObject for TokenTable {
         // Rect property is its own memo: compare before/after eval.
         let prev_rect = self.rect.get();
         self.rect.eval(atom, &parent_rect).ok()?;
+        // Wired colors (theme tokens)
+        self.text_color.eval(atom).expect("text_color");
+        self.separator_color.eval(atom).expect("separator_color");
         let rect = self.rect.get();
         let rect_changed = rect != prev_rect;
 

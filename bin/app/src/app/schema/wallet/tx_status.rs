@@ -28,12 +28,13 @@ use crate::{
     },
     expr,
     gfx::gfxtag,
-    mesh::{COLOR_DARKTEAL, COLOR_GREEN, COLOR_RED},
+    mesh::{COLOR_GREEN, COLOR_RED},
     prop::{
-        Property, PropertyAtomicGuard, PropertyBool, PropertyFloat32, PropertyPermission,
-        PropertySubType, PropertyType, Role,
+        Property, PropertyAtomicGuard, PropertyBool, PropertyColor, PropertyFloat32,
+        PropertyPermission, PropertySubType, PropertyType, Role,
     },
     scene::{SceneNodePtr, Slot},
+    theme::wire_color,
     ui::{Layer, Text, VectorArt, VectorShape},
     util::i18n::I18nBabelFish,
 };
@@ -113,6 +114,26 @@ pub async fn make(
     prop.set_default_enum(0, "confirming").unwrap();
     tx_status_layer.add_property(prop).unwrap();
 
+    let mut prop = Property::new(
+        "glow_confirmed_color",
+        PropertyType::Float32,
+        PropertySubType::Color,
+        PropertyPermission { read: Role::ALL, write: Role::Theme },
+    );
+    prop.set_array_len(4);
+    prop.set_defaults_f32(vec![0., 0., 0., 0.]).unwrap();
+    tx_status_layer.add_property(prop).unwrap();
+
+    let mut prop = Property::new(
+        "glow_error_color",
+        PropertyType::Float32,
+        PropertySubType::Color,
+        PropertyPermission { read: Role::ALL, write: Role::Theme },
+    );
+    prop.set_array_len(4);
+    prop.set_defaults_f32(vec![0., 0., 0., 0.]).unwrap();
+    tx_status_layer.add_property(prop).unwrap();
+
     // Height of the hint zone
     const HINT_H: f32 = PADDING_X + PADDING_Y + HINT_FONTSIZE * 2.;
     let mut prop = Property::new(
@@ -140,8 +161,6 @@ pub async fn make(
     let tx_status_is_visible =
         PropertyBool::wrap(&tx_status_layer, Role::App, "is_visible", 0).unwrap();
 
-    create_bg_mesh(app, atom, &tx_status_layer, "tx_status_bg").await;
-
     // Status headline
     let node = create_text("status");
     let prop = node.get_property("rect").unwrap();
@@ -152,8 +171,9 @@ pub async fn make(
     node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
     node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
     node.set_property_str(atom, Role::App, "text", "Transaction in process...").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the status headline follows the shared wallet text token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -200,7 +220,6 @@ pub async fn make(
         .await;
     tx_status_layer.link(tx_info_layer.clone());
 
-
     // "Sending" or "Sent"
     let node = create_text("action");
     let prop = node.get_property("rect").unwrap();
@@ -211,8 +230,8 @@ pub async fn make(
     node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "Sending").unwrap();
     node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the action text follows the shared wallet text token
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -238,8 +257,8 @@ pub async fn make(
     node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "").unwrap();
     node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[0.5451, 1., 1., 1.]).unwrap();
+    // Class wiring: the amount follows the wallet tx status value token
+    wire_color(&node, "text_color", &theme, "wallet.tx_status_value_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -265,8 +284,8 @@ pub async fn make(
     node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "to").unwrap();
     node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the "to" label follows the shared wallet text token
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -293,8 +312,9 @@ pub async fn make(
     node.set_property_str(atom, Role::App, "text", "").unwrap();
     node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
     node.set_property_enum(atom, Role::App, "overflow_wrap", "anywhere").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[0., 1., 0.6392, 1.]).unwrap();
+    // Class wiring: the recipient address follows the wallet tx status
+    // recipient token (distinct from the send-flow recipient color)
+    wire_color(&node, "text_color", &theme, "wallet.tx_status_recipient_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -344,8 +364,8 @@ pub async fn make(
             "You can close this screen while the transaction is confirming.",
         )
         .unwrap();
-    let prop = hint_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_DARKTEAL).unwrap();
+    // Class wiring: the hint follows the shared wallet muted token
+    wire_color(&hint_node, "text_color", &theme, "wallet.muted_color").unwrap();
     hint_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let hint_node = hint_node
         .setup(|me| {

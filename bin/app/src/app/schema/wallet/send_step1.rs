@@ -29,6 +29,7 @@ use crate::{
     gfx::gfxtag,
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
     scene::{SceneNodePtr, Slot},
+    theme::wire_color,
     ui::{Layer, TokenRow, TokenTable},
     util::i18n::I18nBabelFish,
 };
@@ -75,8 +76,6 @@ pub async fn make(
     let step1_is_visible =
         PropertyBool::wrap(&send_step1_layer, Role::App, "is_visible", 0).unwrap();
 
-    create_bg_mesh(app, atom, &send_step1_layer, "send_bg").await;
-
     let mut y = 0.;
 
     y += HEADER_HEIGHT;
@@ -110,8 +109,9 @@ pub async fn make(
     send_tokens_table.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     send_tokens_table.set_property_u32(atom, Role::App, "priority", 0).unwrap();
 
-    let prop = send_tokens_table.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the token table follows the shared wallet text token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&send_tokens_table, "text_color", &theme, "wallet.text_color").unwrap();
 
     let prop = send_tokens_table.get_property("separator_color").unwrap();
     prop.set_default_f32_multi(&[0.2, 0.2745, 0.2784, 1.]).unwrap();

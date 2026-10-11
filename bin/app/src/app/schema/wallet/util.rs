@@ -30,10 +30,11 @@ use crate::{
     },
     expr::{self, Compiler},
     gfx::{gfxtag, Renderer},
-    mesh::{Color, COLOR_CYAN, COLOR_PALECYAN, COLOR_TEAL},
+    mesh::{Color, COLOR_CYAN, COLOR_TEAL},
     prop::{PropertyAtomicGuard, PropertyFloat32, Role},
-    scene::{Pimpl, SceneNodePtr, Slot},
+    scene::{SceneNodePtr, Slot},
     text,
+    theme::wire_color,
     ui::{Button, Layer, RedrawTrigger, Shortcut, Text, VectorArt, VectorShape},
     util::i18n::I18nBabelFish,
 };
@@ -199,7 +200,8 @@ pub async fn create_title(
         8,
         0.2,
     );
-    bg_node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = bg_node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let bg_node = bg_node
         .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -214,8 +216,9 @@ pub async fn create_title(
     prop.set_default_f32(3, TITLE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, TITLE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", text).unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[0.6471, 0.8667, 0.8157, 1.]).unwrap();
+    // Class wiring: the title follows the shared wallet title token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.title_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     node.set_property_f32(atom, Role::App, "letter_spacing", TITLE_FONTSIZE * 0.11).unwrap();
     let node = node
@@ -257,8 +260,9 @@ pub async fn create_subtitle(
     prop.set_default_f32(3, SUBTITLE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, SUBTITLE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", text).unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_PALECYAN).unwrap();
+    // Class wiring: subtitles follow the shared wallet label token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.label_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -288,10 +292,10 @@ pub async fn create_bg_mesh(
     let node = create_vector_art(name);
     let prop = node.get_property("rect").unwrap();
     prop.set_default_f32(0, 0.).unwrap();
-    prop.set_default_f32(1, HEADER_HEIGHT + 1.).unwrap();
+    prop.set_default_f32(1, HEADER_HEIGHT + 0.5).unwrap();
     prop.set_default_expr(2, expr::load_var("w")).unwrap();
     let cc = Compiler::new();
-    prop.set_default_expr(3, cc.compile(format!("h - {HEADER_HEIGHT} - 1")).unwrap()).unwrap();
+    prop.set_default_expr(3, cc.compile(format!("h - {HEADER_HEIGHT} - 0.5")).unwrap()).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 0).unwrap();
     let mut shape = VectorShape::new();
     shape.add_gradient_box(
@@ -301,7 +305,8 @@ pub async fn create_bg_mesh(
         expr::load_var("h"),
         [[0., 0., 0., 0.5], [0., 0., 0., 0.5], [0., 0., 0., 0.5], [0., 0., 0., 0.8]],
     );
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     layer.link(node);
@@ -338,7 +343,8 @@ pub async fn create_separator_expr(
         expr::const_f32(1.),
         color,
     );
-    sep_node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = sep_node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let sep_node = sep_node
         .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -375,7 +381,8 @@ pub async fn create_separator(
         expr::const_f32(1.),
         color,
     );
-    sep_node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = sep_node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let sep_node = sep_node
         .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -432,7 +439,8 @@ pub async fn create_bottom_button(
         1.,
         COLOR_TEAL,
     );
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     btn_layer.link(node);
@@ -450,9 +458,9 @@ pub async fn create_bottom_button(
         label_node.set_property_str(atom, Role::App, "text", text).unwrap();
         label_node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
 
-        let prop = label_node.get_property("text_color").unwrap();
-        prop.set_default_f32_multi(&[COLOR_CYAN[0], COLOR_CYAN[1], COLOR_CYAN[2], COLOR_CYAN[3]])
-            .unwrap();
+        // Class wiring: bottom-button labels follow the shared wallet accent token
+        let theme = app.sg_root.lookup_node("/theme").unwrap();
+        wire_color(&label_node, "text_color", &theme, "wallet.accent_color").unwrap();
         label_node.set_property_u32(atom, Role::App, "z_index", 3).unwrap();
         let label_node = label_node
             .setup(|me| {
@@ -590,7 +598,8 @@ async fn create_bottom_button_state(
         1.,
         outline_color,
     );
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     btn_layer.link(node);
@@ -606,8 +615,13 @@ async fn create_bottom_button_state(
     label_node.set_property_str(atom, Role::App, "text", label_text).unwrap();
     label_node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
 
-    let prop = label_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&label_color).unwrap();
+    if is_active {
+        let theme = app.sg_root.lookup_node("/theme").unwrap();
+        wire_color(&label_node, "text_color", &theme, "wallet.accent_color").unwrap();
+    } else {
+        let prop = label_node.get_property("text_color").unwrap();
+        prop.set_default_f32_multi(&label_color).unwrap();
+    }
     label_node.set_property_u32(atom, Role::App, "z_index", 3).unwrap();
     let label_node = label_node
         .setup(|me| {
@@ -699,7 +713,8 @@ pub async fn create_tooltip(
         1.,
         text_color,
     );
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     tooltip_layer.link(node);
@@ -714,9 +729,9 @@ pub async fn create_tooltip(
     prop.set_default_f32(3, text_height).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, HINT_FONTSIZE).unwrap();
 
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[text_color[0], text_color[1], text_color[2], text_color[3]])
-        .unwrap();
+    // Class wiring: tooltip text follows the shared wallet accent token.
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.accent_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 3).unwrap();
     let node = node
         .setup(|me| {

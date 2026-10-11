@@ -514,7 +514,8 @@ pub async fn make(
     node.set_property_u32(atom, Role::App, "z_index", 4).unwrap();
     node.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
     let shape = shape::create_darkfi_logo([1., 1., 1., 1.]).scaled(DARKFI_LOGO_SCALE);
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     wallet_layer.link(node.clone());
@@ -587,8 +588,9 @@ pub async fn make(
     prop.set_default_f32(3, MAIN_BALANCE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, MAIN_BALANCE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "DRK").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[0., 0.94, 1., 1.]).unwrap();
+    // Class wiring: the DRK label follows the shared wallet accent token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.accent_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -611,8 +613,7 @@ pub async fn make(
     prop.set_default_f32(3, MAIN_BALANCE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, MAIN_BALANCE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "0").unwrap();
-    // Class wiring: the wallet title follows the shared text token.
-    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    // Class wiring: the wallet title follows the shared text token
     wire_color(&node, "text_color", &theme, "text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
@@ -643,7 +644,8 @@ pub async fn make(
         expr::load_var("h"),
         [0., 0.0157, 0.1569, 0.6],
     );
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     main_layer.link(node);
@@ -742,9 +744,8 @@ pub async fn make(
     node.get_property("font_size").unwrap().set_default_f32(0, BUTTON_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "receive").unwrap();
     node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[COLOR_CYAN[0], COLOR_CYAN[1], COLOR_CYAN[2], COLOR_CYAN[3]])
-        .unwrap();
+    // Class wiring: the receive label follows the shared wallet accent token
+    wire_color(&node, "text_color", &theme, "wallet.accent_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 3).unwrap();
     let node = node
         .setup(|me| {
@@ -826,9 +827,8 @@ pub async fn make(
     node.get_property("font_size").unwrap().set_default_f32(0, BUTTON_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "send").unwrap();
     node.set_property_enum(atom, Role::App, "text_align", "center").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[COLOR_CYAN[0], COLOR_CYAN[1], COLOR_CYAN[2], COLOR_CYAN[3]])
-        .unwrap();
+    // Class wiring: the send label follows the shared wallet accent token
+    wire_color(&node, "text_color", &theme, "wallet.accent_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 3).unwrap();
     let node = node
         .setup(|me| {
@@ -876,8 +876,8 @@ pub async fn make(
     tokens_table.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     tokens_table.set_property_u32(atom, Role::App, "priority", 0).unwrap();
 
-    let prop = tokens_table.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the token table follows the shared wallet text token
+    wire_color(&tokens_table, "text_color", &theme, "wallet.text_color").unwrap();
 
     let prop = tokens_table.get_property("separator_color").unwrap();
     prop.set_default_f32_multi(&[0.2, 0.2745, 0.2784, 1.]).unwrap();

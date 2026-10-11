@@ -92,6 +92,18 @@ pub fn shared_token_props() -> Vec<Property> {
         color_prop("chatview.hi_bg_color", [0.25, 0.25, 0.25, 1.]),
         color_prop("chatview.action_text_color", [0.80, 0.80, 0.80, 1.]),
         color_prop("chatview.url_text_color", [0.70, 0.80, 0.90, 1.]),
+        // Wallet
+        color_prop("wallet.text_color", [1., 1., 1., 1.]),
+        color_prop("wallet.title_color", [0.6471, 0.8667, 0.8157, 1.]),
+        color_prop("wallet.label_color", [0.6902, 1., 1., 1.]),
+        color_prop("wallet.accent_color", [0., 1., 1., 1.]),
+        color_prop("wallet.value_color", [0.5451, 1., 1., 1.]),
+        color_prop("wallet.muted_color", [0.3686, 0.6, 0.5451, 1.]),
+        color_prop("wallet.recipient_color", [0.3647, 1., 0.6941, 1.]),
+        color_prop("wallet.tx_status_recipient_color", [0., 1., 0.6392, 1.]),
+        color_prop("wallet.tx_status_value_color", [0.5451, 1., 1., 1.]),
+        color_prop("wallet.fee_label_color", [1., 1., 1., 1.]),
+        color_prop("wallet.fee_value_color", [0.8157, 0.6275, 1., 1.]),
     ]
 }
 
@@ -658,6 +670,18 @@ mod tests {
             "chatview.hi_bg_color",
             "chatview.action_text_color",
             "chatview.url_text_color",
+            // wallet
+            "wallet.text_color",
+            "wallet.title_color",
+            "wallet.label_color",
+            "wallet.accent_color",
+            "wallet.value_color",
+            "wallet.muted_color",
+            "wallet.recipient_color",
+            "wallet.tx_status_recipient_color",
+            "wallet.tx_status_value_color",
+            "wallet.fee_label_color",
+            "wallet.fee_value_color",
         ];
         for name in referenced {
             assert!(theme.get_property(name).is_some(), "missing shared token: {name}");

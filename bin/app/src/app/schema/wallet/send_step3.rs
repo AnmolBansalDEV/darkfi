@@ -31,9 +31,9 @@ use crate::{
     },
     expr,
     gfx::gfxtag,
-    mesh::{COLOR_CYAN, COLOR_NEONGREEN, COLOR_PALECYAN, COLOR_TRANSAQUA},
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, PropertyRect, Role},
     scene::{SceneNodePtr, Slot},
+    theme::wire_color,
     ui::{BaseEdit, BaseEditType, Layer, Text, VectorArt, VectorShape},
     util::i18n::I18nBabelFish,
 };
@@ -80,8 +80,6 @@ pub async fn make(
     let step3_is_visible =
         PropertyBool::wrap(&send_step3_layer, Role::App, "is_visible", 0).unwrap();
 
-    create_bg_mesh(app, atom, &send_step3_layer, "send_bg3").await;
-
     let mut y = 0.;
 
     y += HEADER_HEIGHT;
@@ -101,8 +99,9 @@ pub async fn make(
     let token_symbol_text =
         send_tx_data.lock().unwrap().token_symbol.clone().unwrap_or_else(|| "".to_string());
     node.set_property_str(atom, Role::App, "text", &token_symbol_text).unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the selected token follows the shared wallet text token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -128,8 +127,8 @@ pub async fn make(
     let token_name_text =
         send_tx_data.lock().unwrap().token_name.clone().unwrap_or_else(|| "".to_string());
     node.set_property_str(atom, Role::App, "text", &token_name_text).unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the token name follows the shared wallet text token
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let selected_token_text3 = node
         .setup(|me| {
@@ -157,8 +156,8 @@ pub async fn make(
     prop.set_default_f32(3, SUBTITLE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, SUBTITLE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "Recipient").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_PALECYAN).unwrap();
+    // Class wiring: the recipient label follows the shared wallet label token
+    wire_color(&node, "text_color", &theme, "wallet.label_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -189,8 +188,8 @@ pub async fn make(
     node.get_property("font_size").unwrap().set_default_f32(0, SUBTITLE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "").unwrap();
     node.set_property_enum(atom, Role::App, "overflow_wrap", "anywhere").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_NEONGREEN).unwrap();
+    // Class wiring: the recipient address follows the wallet recipient token
+    wire_color(&node, "text_color", &theme, "wallet.recipient_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -221,9 +220,10 @@ pub async fn make(
         expr::const_f32(0.),
         expr::load_var("w"),
         expr::load_var("h"),
-        COLOR_TRANSAQUA,
+        [0.0353, 0.1294, 0.1333, 0.60],
     );
-    addr_bg_node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = addr_bg_node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let addr_bg_node = addr_bg_node
         .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -261,8 +261,8 @@ pub async fn make(
         .set_default_f32(0, BASE_FONTSIZE)
         .unwrap();
     available_balance_node.set_property_str(atom, Role::App, "text", "").unwrap();
-    let prop = available_balance_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the available balance follows the shared wallet text token
+    wire_color(&available_balance_node, "text_color", &theme, "wallet.text_color").unwrap();
     available_balance_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let available_balance_node = available_balance_node
         .setup(|me| {
@@ -348,14 +348,11 @@ pub async fn make(
     prop.set_default_expr(2, code).unwrap();
     prop.set_default_f32(3, AMOUNT_FONTSIZE).unwrap();
     input_node.get_property("font_size").unwrap().set_default_f32(0, AMOUNT_FONTSIZE).unwrap();
-    let prop = input_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
-    let prop = input_node.get_property("hi_bg_color").unwrap();
-    prop.set_default_f32_multi(&[0.5, 0.5, 0.5, 1.]).unwrap();
-    let prop = input_node.get_property("text_hi_color").unwrap();
-    prop.set_default_f32_multi(&[0.44, 0.96, 1., 1.]).unwrap();
-    let prop = input_node.get_property("cursor_color").unwrap();
-    prop.set_default_f32_multi(&[0.816, 0.627, 1., 1.]).unwrap();
+    // Class wiring: the amount input follows the shared edit tokens
+    wire_color(&input_node, "text_color", &theme, "edit.text_color").unwrap();
+    wire_color(&input_node, "text_hi_color", &theme, "edit.text_hi_color").unwrap();
+    wire_color(&input_node, "cursor_color", &theme, "edit.cursor_color").unwrap();
+    wire_color(&input_node, "hi_bg_color", &theme, "edit.hi_bg_color").unwrap();
     input_node.set_property_f32(atom, Role::App, "cursor_ascent", 0.).unwrap();
     input_node.set_property_f32(atom, Role::App, "cursor_descent", AMOUNT_FONTSIZE * 1.3).unwrap();
     input_node.set_property_f32(atom, Role::App, "select_ascent", AMOUNT_FONTSIZE * 1.3).unwrap();
@@ -395,14 +392,11 @@ pub async fn make(
         .unwrap()
         .set_default_f32(0, AMOUNT_FONTSIZE)
         .unwrap();
-    let prop = token_symbol_node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
-    let prop = token_symbol_node.get_property("hi_bg_color").unwrap();
-    prop.set_default_f32_multi(&[0.5, 0.5, 0.5, 1.]).unwrap();
-    let prop = token_symbol_node.get_property("text_hi_color").unwrap();
-    prop.set_default_f32_multi(&[0.44, 0.96, 1., 1.]).unwrap();
-    let prop = token_symbol_node.get_property("cursor_color").unwrap();
-    prop.set_default_f32_multi(&[0.816, 0.627, 1., 1.]).unwrap();
+    // Class wiring: the amount token symbol follows the shared edit tokens
+    wire_color(&token_symbol_node, "text_color", &theme, "edit.text_color").unwrap();
+    wire_color(&token_symbol_node, "text_hi_color", &theme, "edit.text_hi_color").unwrap();
+    wire_color(&token_symbol_node, "cursor_color", &theme, "edit.cursor_color").unwrap();
+    wire_color(&token_symbol_node, "hi_bg_color", &theme, "edit.hi_bg_color").unwrap();
     token_symbol_node.set_property_f32(atom, Role::App, "cursor_ascent", 0.).unwrap();
     token_symbol_node
         .set_property_f32(atom, Role::App, "cursor_descent", AMOUNT_FONTSIZE * 1.3)

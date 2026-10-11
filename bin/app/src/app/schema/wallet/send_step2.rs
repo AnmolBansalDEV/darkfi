@@ -28,42 +28,16 @@ use crate::{
     },
     expr,
     gfx::gfxtag,
-    mesh::{COLOR_CYAN, COLOR_DARKTEAL, COLOR_PALECYAN, COLOR_TRANSTEAL},
+    mesh::COLOR_CYAN,
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
-    scene::{Pimpl, SceneNodePtr, Slot},
+    scene::{SceneNodePtr, Slot},
     shape,
+    theme::wire_color,
     ui::{BaseEdit, BaseEditType, Button, Layer, Text, VectorArt, VectorShape},
     util::{clipboard, i18n::I18nBabelFish},
 };
 
 use super::{data::*, util::*};
-
-#[cfg(any(target_os = "android", feature = "emulate-android"))]
-mod android_ui_consts {
-    pub const PASTE_WIDTH: f32 = 200.;
-    pub const PASTE_SCALE: f32 = 30.;
-}
-
-#[cfg(target_os = "android")]
-mod ui_consts {
-    pub use super::android_ui_consts::*;
-}
-
-#[cfg(feature = "emulate-android")]
-mod ui_consts {
-    pub use super::android_ui_consts::*;
-}
-
-#[cfg(all(
-    any(target_os = "linux", target_os = "macos", target_os = "windows"),
-    not(feature = "emulate-android")
-))]
-mod ui_consts {
-    pub const PASTE_WIDTH: f32 = 100.;
-    pub const PASTE_SCALE: f32 = 15.;
-}
-
-pub use ui_consts::*;
 
 pub async fn make(
     app: &App,
@@ -106,8 +80,6 @@ pub async fn make(
     let step2_is_visible =
         PropertyBool::wrap(&send_step2_layer, Role::App, "is_visible", 0).unwrap();
 
-    create_bg_mesh(app, atom, &send_step2_layer, "send_bg2").await;
-
     let mut y = 0.;
 
     y += HEADER_HEIGHT;
@@ -124,8 +96,9 @@ pub async fn make(
     prop.set_default_f32(3, BASE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, BASE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "Token").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
+    // Class wiring: the selected token follows the shared wallet text token
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "text_color", &theme, "wallet.text_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -153,8 +126,8 @@ pub async fn make(
     prop.set_default_f32(3, SUBTITLE_FONTSIZE).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, SUBTITLE_FONTSIZE).unwrap();
     node.set_property_str(atom, Role::App, "text", "Recipient").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_PALECYAN).unwrap();
+    // Class wiring: the recipient label follows the shared wallet label token
+    wire_color(&node, "text_color", &theme, "wallet.label_color").unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let node = node
         .setup(|me| {
@@ -181,7 +154,8 @@ pub async fn make(
     prop.set_default_f32(3, 500.).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     let shape = shape::create_paste(COLOR_CYAN).scaled(PASTE_SCALE);
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     send_step2_layer.link(node);
@@ -236,16 +210,13 @@ pub async fn make(
     recipient_input
         .set_property_str(atom, Role::App, "placeholder_text", "recipient address")
         .unwrap();
+    // Class wiring: the recipient input follows the shared edit tokens
+    wire_color(&recipient_input, "text_color", &theme, "edit.text_color").unwrap();
+    wire_color(&recipient_input, "text_hi_color", &theme, "edit.text_hi_color").unwrap();
+    wire_color(&recipient_input, "cursor_color", &theme, "edit.cursor_color").unwrap();
+    wire_color(&recipient_input, "hi_bg_color", &theme, "edit.hi_bg_color").unwrap();
     let prop = recipient_input.get_property("placeholder_color").unwrap();
-    prop.set_default_f32_multi(&COLOR_DARKTEAL).unwrap();
-    let prop = recipient_input.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
-    let prop = recipient_input.get_property("hi_bg_color").unwrap();
-    prop.set_default_f32_multi(&[0.5, 0.5, 0.5, 1.]).unwrap();
-    let prop = recipient_input.get_property("text_hi_color").unwrap();
-    prop.set_default_f32_multi(&[0.44, 0.96, 1., 1.]).unwrap();
-    let prop = recipient_input.get_property("cursor_color").unwrap();
-    prop.set_default_f32_multi(&[0.816, 0.627, 1., 1.]).unwrap();
+    prop.set_default_f32_multi(&[0.3686, 0.6, 0.5451, 1.]).unwrap();
     recipient_input.set_property_f32(atom, Role::App, "cursor_ascent", 0.).unwrap();
     recipient_input
         .set_property_f32(atom, Role::App, "cursor_descent", RECIPIENT_INPUT_FONTSIZE * 1.3)
@@ -289,17 +260,7 @@ pub async fn make(
         expr::const_f32(0.),
         expr::load_var("w"),
         expr::load_var("h"),
-        COLOR_TRANSTEAL,
-    );
-    shape.add_radial_glow(
-        cc.compile("w / 2").unwrap(),
-        expr::load_var("h"),
-        cc.compile("w * 1.2").unwrap(),
-        cc.compile("h / 2").unwrap(),
-        8,
-        std::f32::consts::PI,
-        2. * std::f32::consts::PI,
-        [0.3, 0.5, 1., 0.25],
+        [0.0902, 0.1333, 0.1333, 0.60],
     );
     shape.add_outline(
         expr::const_f32(0.),
@@ -309,7 +270,8 @@ pub async fn make(
         1.,
         [0.2, 0.2745, 0.2784, 1.],
     );
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let prop = node.get_property("shape").unwrap();
+    prop.set_default_shape(0, shape).unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     send_step2_layer.link(node);
