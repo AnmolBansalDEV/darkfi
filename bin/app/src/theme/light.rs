@@ -147,6 +147,11 @@ async fn light_apply(ctx: &ThemeCtx) -> Result<()> {
     let prop = node.get_property("shape").unwrap();
     ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
 
+    // Separators
+    let sep_color = [0., 0.2745, 0.2784, 1.];
+    ctx.set_shared_token_shape(atom, "separator_dim_shape", shape::create_h_line(sep_color))?;
+    ctx.set_shared_token_shape(atom, "separator_shape", shape::create_h_line(sep_color))?;
+
     // Main balance background
     let node = sg_root.lookup_node("/window/content/wallet/main_layer/wallet_balance_bg").unwrap();
     let mut shape = VectorShape::new();
@@ -234,121 +239,15 @@ async fn light_apply(ctx: &ThemeCtx) -> Result<()> {
     let prop = node.get_property("shape").unwrap();
     ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
 
-    // Wallet receive/send button outlines
-    let outline_overrides = [
-        "/window/content/wallet/main_layer/receive_btn_bg",
-        "/window/content/wallet/main_layer/wallet_send_btn_bg",
-    ];
-    for path in outline_overrides {
-        let node = sg_root.lookup_node(path).unwrap();
-        let prop = node.get_property("shape").unwrap();
-        let mut shape = VectorShape::new();
-        shape.add_outline(
-            expr::const_f32(0.),
-            expr::const_f32(0.),
-            expr::load_var("w"),
-            expr::load_var("h"),
-            1.,
-            accent,
-        );
-        ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
-    }
+    // Wallet buttons
+    ctx.set_shared_token_shape(atom, "wallet.btn_shape", shape::create_outline_box(accent))?;
 
-    // Address boxes
-    let addr_box_paths = [
-        "/window/content/wallet/receive_layer/receive_address_bg",
-        "/window/content/wallet/send_step3_layer/send_recipient_bg",
-        "/window/content/wallet/send_step4_layer/send_recipient_bg",
-    ];
-    for path in addr_box_paths {
-        let node = sg_root.lookup_node(path).unwrap();
-        let prop = node.get_property("shape").unwrap();
-        let mut shape = VectorShape::new();
-        shape.add_filled_box(
-            expr::const_f32(0.),
-            expr::const_f32(0.),
-            expr::load_var("w"),
-            expr::load_var("h"),
-            [0.88, 0.92, 0.99, 0.75],
-        );
-        ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
-    }
-
-    // Wallet bottom button outlines
-    let bottom_btn_outlines = [
-        "/window/content/wallet/receive_layer/receive_copy_tooltip/bg",
-        "/window/content/wallet/send_step2_layer/send_add_recipient_btn_layer/send_add_recipient_btn_bg",
-        "/window/content/wallet/send_step3_layer/send_add_amount_btn_layer/send_add_amount_btn_bg",
-        "/window/content/wallet/send_step4_layer/send_btn_layer/send_btn_bg",
-        "/window/content/wallet/tx_status_layer/close_btn_layer/close_btn_bg",
-    ];
-    for path in bottom_btn_outlines {
-        let node = sg_root.lookup_node(path).unwrap();
-        let prop = node.get_property("shape").unwrap();
-        let mut shape = VectorShape::new();
-        shape.add_outline(
-            expr::const_f32(0.),
-            expr::const_f32(0.),
-            expr::load_var("w"),
-            expr::load_var("h"),
-            1.,
-            accent,
-        );
-        ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
-    }
-
-    // Wallet separators
-    let separator_color = [0.2, 0.2745, 0.2784, 1.];
-    let separator_paths = [
-        "/window/content/wallet/main_layer/wallet_balance_separator",
-        "/window/content/wallet/main_layer/wallet_buttons_separator",
-        "/window/content/wallet/main_layer/tokens_label_separator",
-        "/window/content/wallet/receive_layer/receive_separator",
-        "/window/content/wallet/receive_layer/address_separator",
-        "/window/content/wallet/send_step1_layer/send_separator",
-        "/window/content/wallet/send_step1_layer/pick_label_separator",
-        "/window/content/wallet/send_step2_layer/send_separator",
-        "/window/content/wallet/send_step2_layer/send_token_separator",
-        "/window/content/wallet/send_step3_layer/send_separator",
-        "/window/content/wallet/send_step3_layer/send_token_separator3",
-        "/window/content/wallet/send_step3_layer/send_amount_label_separator",
-        "/window/content/wallet/send_step3_layer/recipient_separator",
-        "/window/content/wallet/send_step3_layer/available_balance_separator",
-        "/window/content/wallet/send_step4_layer/send_separator",
-        "/window/content/wallet/send_step4_layer/send_token_separator4",
-        "/window/content/wallet/send_step4_layer/send_amount_label_separator4",
-        "/window/content/wallet/send_step4_layer/recipient_separator",
-        "/window/content/wallet/send_step4_layer/tx_fee_separator",
-        "/window/content/wallet/tx_status_layer/hint_separator",
-    ];
-    for path in separator_paths {
-        let node = sg_root.lookup_node(path).unwrap();
-        let prop = node.get_property("shape").unwrap();
-        let mut shape = VectorShape::new();
-        shape.add_filled_box(
-            expr::const_f32(0.),
-            expr::const_f32(0.),
-            expr::load_var("w"),
-            expr::const_f32(1.),
-            separator_color,
-        );
-        ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
-    }
-
-    // Wallet titles
-    let title_bg_paths = [
-        "/window/content/wallet/main_layer/tokens_label_bg",
-        "/window/content/wallet/receive_layer/receive_bg",
-        "/window/content/wallet/send_step1_layer/send_bg",
-        "/window/content/wallet/send_step2_layer/send_bg",
-        "/window/content/wallet/send_step3_layer/send_bg",
-        "/window/content/wallet/send_step4_layer/send_bg",
-    ];
-    for path in title_bg_paths {
-        let node = sg_root.lookup_node(path).unwrap();
-        let prop = node.get_property("shape").unwrap();
-        ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(VectorShape::new())))?;
-    }
+    // Wallet address boxes
+    ctx.set_shared_token_shape(
+        atom,
+        "wallet.addr_box_shape",
+        shape::create_filled_box([0.88, 0.92, 0.99, 0.75]),
+    )?;
 
     // Chat labels
     let node = sg_root.lookup_node("/window/content/chat/main_chat_layer/channel_label").unwrap();

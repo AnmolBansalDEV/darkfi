@@ -1641,11 +1641,12 @@ pub fn create_tokentable(name: &str) -> SceneNode {
     prop.allow_exprs();
     node.add_property(prop).unwrap();
 
-    let mut prop =
-        Property::new("separator_color", PropertyType::Float32, PropertySubType::Color, PERM_STYLE);
-    prop.set_array_len(4);
-    prop.set_defaults_f32(vec![0.3, 0.3, 0.3, 1.]).unwrap();
-    prop.set_range_f32(0., 1.);
+    let mut prop = Property::new(
+        "separator_shape",
+        PropertyType::VectorShape,
+        PropertySubType::Null,
+        PERM_STYLE,
+    );
     prop.allow_exprs();
     node.add_property(prop).unwrap();
 

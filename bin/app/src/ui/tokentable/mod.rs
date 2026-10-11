@@ -28,7 +28,8 @@ use crate::{
     gfx::{gfxtag, DrawCall, DrawInstruction, EpochCache, Point, Rectangle, RenderApi, Renderer},
     mesh::MeshBuilder,
     prop::{
-        PropertyAtomicGuard, PropertyColor, PropertyFloat32, PropertyRect, PropertyUint32, Role,
+        PropertyAtomicGuard, PropertyColor, PropertyFloat32, PropertyRect, PropertyShape,
+        PropertyUint32, Role,
     },
     scene::SceneNodeWeak,
     text,
@@ -74,7 +75,7 @@ pub struct TokenTable {
 
     font_size: PropertyFloat32,
     text_color: PropertyColor,
-    separator_color: PropertyColor,
+    separator_shape: PropertyShape,
     padding_x: PropertyFloat32,
     padding_y: PropertyFloat32,
 
@@ -92,8 +93,8 @@ impl TokenTable {
         let rect = PropertyRect::wrap(node_ref, Role::Internal, "rect").unwrap();
         let font_size = PropertyFloat32::wrap(node_ref, Role::Internal, "font_size", 0).unwrap();
         let text_color = PropertyColor::wrap(node_ref, Role::Internal, "text_color").unwrap();
-        let separator_color =
-            PropertyColor::wrap(node_ref, Role::Internal, "separator_color").unwrap();
+        let separator_shape =
+            PropertyShape::wrap(node_ref, Role::Internal, "separator_shape", 0).unwrap();
         let padding_x = PropertyFloat32::wrap(node_ref, Role::Internal, "padding_x", 0).unwrap();
         let padding_y = PropertyFloat32::wrap(node_ref, Role::Internal, "padding_y", 0).unwrap();
         let z_index = PropertyUint32::wrap(node_ref, Role::Internal, "z_index", 0).unwrap();
@@ -113,7 +114,7 @@ impl TokenTable {
             priority,
             font_size,
             text_color,
-            separator_color,
+            separator_shape,
             padding_x,
             padding_y,
             draw_cache,
@@ -227,9 +228,12 @@ impl TokenTable {
         let rows = self.rows.lock();
         let font_size = self.font_size.get();
         let text_color = self.text_color.get();
-        let separator_color = self.separator_color.get();
         let padding_x = self.padding_x.get();
         let padding_y = self.padding_y.get();
+
+        let sep = self.separator_shape.get();
+        let sep_verts = sep.eval(rect.w + 1., 1.).expect("tokentable separator shape eval");
+        let sep_indices = sep.indices.clone();
 
         let mut instrs = vec![];
 
@@ -260,7 +264,7 @@ impl TokenTable {
             // Draw separator line at bottom of row
             instrs.push(DrawInstruction::SetPos(Point::new(0., y_pos + row_height)));
             let mut mesh = MeshBuilder::new(gfxtag!("tokentable_separator"));
-            mesh.draw_line(Point::new(0., 0.), Point::new(rect.w + 1., 0.), separator_color, 1.);
+            mesh.append(sep_verts.clone(), sep_indices.clone());
             let mesh = mesh.alloc(&self.renderer);
             instrs.push(DrawInstruction::Draw(mesh.draw_untextured()));
         }
@@ -312,7 +316,7 @@ impl UIObject for TokenTable {
             self_.draw_cache.clear();
             self_.redraw.trigger();
         });
-        on_modify.when_change_external(self.separator_color.prop(), |self_, _| async move {
+        on_modify.when_change_external(self.separator_shape.prop(), |self_, _| async move {
             self_.draw_cache.clear();
             self_.redraw.trigger();
         });
@@ -352,7 +356,7 @@ impl UIObject for TokenTable {
         self.rect.eval(atom, &parent_rect).ok()?;
         // Wired colors (theme tokens)
         self.text_color.eval(atom).expect("text_color");
-        self.separator_color.eval(atom).expect("separator_color");
+        self.separator_shape.eval(atom).expect("separator_shape");
         let rect = self.rect.get();
         let rect_changed = rect != prev_rect;
 

@@ -195,6 +195,20 @@ async fn scifi_apply(ctx: &ThemeCtx) -> Result<()> {
         }
     }
 
+    // Wallet title bg gradient
+    let mut title_bg = VectorShape::new();
+    title_bg.add_smooth_vertical_gradient(
+        expr::const_f32(0.),
+        expr::const_f32(0.),
+        expr::load_var("w"),
+        expr::load_var("h"),
+        [0., 0.9059, 0.9216, 0.20],
+        [0., 0.8784, 1., 0.],
+        8,
+        0.2,
+    );
+    ctx.set_shared_token_shape(atom, "wallet.title_shape", title_bg)?;
+
     // Recipient input: add radial glow
     let node = ctx
         .sg_root()

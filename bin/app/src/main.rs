@@ -721,10 +721,10 @@ async fn load_plugins(
                         .set_property_bool(atom, Role::App, "is_visible", false)
                         .unwrap();
                 }
-                if let Some(send_layer_grey_node) = sg_root2
-                    .lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_grey")
+                if let Some(send_layer_inactive_node) = sg_root2
+                    .lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_inactive")
                 {
-                    send_layer_grey_node
+                    send_layer_inactive_node
                         .set_property_bool(atom, Role::App, "is_visible", true)
                         .unwrap();
                 }

@@ -277,7 +277,7 @@ pub async fn make(
     send_step2_layer.link(node);
 
     // Add recipient button
-    let (node, btn_layer_valid, btn_layer_grey) = create_bottom_button_with_states(
+    let (node, btn_layer_valid, btn_layer_inactive) = create_bottom_button_with_states(
         app,
         atom,
         &send_step2_layer,
@@ -295,15 +295,17 @@ pub async fn make(
     let recipient_text_sub = recipient_text.subscribe_modify();
     let redraw = app.redraw_trigger.clone();
     let btn_layer_valid_clone = btn_layer_valid.clone();
-    let btn_layer_grey_clone = btn_layer_grey.clone();
+    let btn_layer_inactive_clone = btn_layer_inactive.clone();
     let listen_recipient_text = app.ex.spawn(async move {
         while let Ok(_) = recipient_text_sub.receive().await {
             let atom = &mut redraw.make_guard(gfxtag!("wallet recipient input recv"));
             let addr = recipient_input2.get_property_str("text").unwrap();
-            // Cyan for valid, grey for invalid: switch button state layers
+            // Cyan for valid, inactive for invalid: switch button state layers
             let valid = !addr.is_empty() && addr.parse::<Address>().is_ok();
             btn_layer_valid_clone.set_property_bool(atom, Role::App, "is_visible", valid).unwrap();
-            btn_layer_grey_clone.set_property_bool(atom, Role::App, "is_visible", !valid).unwrap();
+            btn_layer_inactive_clone
+                .set_property_bool(atom, Role::App, "is_visible", !valid)
+                .unwrap();
         }
     });
     app.tasks.lock().push(listen_recipient_text);

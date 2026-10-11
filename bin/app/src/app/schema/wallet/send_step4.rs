@@ -30,7 +30,7 @@ use crate::{
     gfx::gfxtag,
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
     scene::{SceneNodePtr, Slot},
-    theme::wire_color,
+    theme::{wire_color, wire_shape},
     ui::{Layer, Text, VectorArt, VectorShape},
     util::i18n::I18nBabelFish,
 };
@@ -209,16 +209,9 @@ pub async fn make(
     prop.set_default_expr(3, code).unwrap();
     prop.add_depend(Role::App, &addr_h_prop, 0, "addr_height");
     addr_bg_node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
-    let mut shape = VectorShape::new();
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::load_var("h"),
-        [0.0353, 0.1294, 0.1333, 0.60],
-    );
-    let prop = addr_bg_node.get_property("shape").unwrap();
-    prop.set_default_shape(0, shape).unwrap();
+    // Class wiring: the box follows the shared address-box token.
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_shape(&addr_bg_node, "shape", &theme, "wallet.addr_box_shape").unwrap();
     let addr_bg_node = addr_bg_node
         .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -388,7 +381,7 @@ pub async fn make(
     .await;
 
     // Send button (bottom button)
-    let (node, send_btn_layer, _send_btn_layer_grey) = create_bottom_button_with_states(
+    let (node, send_btn_layer, _send_btn_layer_inactive) = create_bottom_button_with_states(
         app,
         atom,
         &send_step4_layer,
@@ -544,10 +537,10 @@ pub async fn make(
                         .set_property_bool(atom, Role::App, "is_visible", false)
                         .unwrap();
                 }
-                if let Some(send_layer_grey_node) = sg_root
-                    .lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_grey")
+                if let Some(send_layer_inactive_node) = sg_root
+                    .lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_inactive")
                 {
-                    send_layer_grey_node
+                    send_layer_inactive_node
                         .set_property_bool(atom, Role::App, "is_visible", true)
                         .unwrap();
                 }

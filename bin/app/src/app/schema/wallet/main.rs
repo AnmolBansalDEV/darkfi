@@ -32,7 +32,7 @@ use crate::{
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
     scene::{Pimpl, SceneNodePtr, Slot},
     shape, text,
-    theme::wire_color,
+    theme::{wire_color, wire_shape},
     ui::{
         chatview::{MessageId, FEED_CHANNEL},
         Button, ChatView, Layer, Text, TokenTable, VectorArt, VectorShape,
@@ -663,16 +663,9 @@ pub async fn make(
     prop.set_default_expr(2, code).unwrap();
     prop.set_default_f32(3, BUTTON_HEIGHT).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
-    let mut shape = VectorShape::new();
-    shape.add_outline(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::load_var("h"),
-        1.,
-        COLOR_TEAL,
-    );
-    node.get_property("shape").unwrap().set_default_shape(0, shape).unwrap();
+    // Class wiring: the outline follows the shared button token.
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_shape(&node, "shape", &theme, "wallet.btn_shape").unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     main_layer.link(node);
@@ -770,16 +763,9 @@ pub async fn make(
     prop.set_default_expr(2, code).unwrap();
     prop.set_default_f32(3, BUTTON_HEIGHT).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
-    let mut shape = VectorShape::new();
-    shape.add_outline(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::load_var("h"),
-        1.,
-        COLOR_TEAL,
-    );
-    node.get_property("shape").unwrap().set_default_shape(0, shape).unwrap();
+    // Class wiring: the outline follows the shared button token.
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_shape(&node, "shape", &theme, "wallet.btn_shape").unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     main_layer.link(node);
@@ -876,11 +862,10 @@ pub async fn make(
     tokens_table.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     tokens_table.set_property_u32(atom, Role::App, "priority", 0).unwrap();
 
-    // Class wiring: the token table follows the shared wallet text token
+    // Class wiring: the token table follows the shared wallet text token,
+    // and its row separators the shared separator shape token.
     wire_color(&tokens_table, "text_color", &theme, "wallet.text_color").unwrap();
-
-    let prop = tokens_table.get_property("separator_color").unwrap();
-    prop.set_default_f32_multi(&[0.2, 0.2745, 0.2784, 1.]).unwrap();
+    wire_shape(&tokens_table, "separator_shape", &theme, "separator_shape").unwrap();
 
     let tokens_table = tokens_table
         .setup(|me| TokenTable::new(me, app.renderer.clone(), app.redraw_trigger.clone()))

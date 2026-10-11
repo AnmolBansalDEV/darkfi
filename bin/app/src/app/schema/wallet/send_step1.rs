@@ -29,7 +29,7 @@ use crate::{
     gfx::gfxtag,
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
     scene::{SceneNodePtr, Slot},
-    theme::wire_color,
+    theme::{wire_color, wire_shape},
     ui::{Layer, TokenRow, TokenTable},
     util::i18n::I18nBabelFish,
 };
@@ -109,12 +109,11 @@ pub async fn make(
     send_tokens_table.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
     send_tokens_table.set_property_u32(atom, Role::App, "priority", 0).unwrap();
 
-    // Class wiring: the token table follows the shared wallet text token
+    // Class wiring: the token table follows the shared wallet text token,
+    // and its row separators the shared separator shape token.
     let theme = app.sg_root.lookup_node("/theme").unwrap();
     wire_color(&send_tokens_table, "text_color", &theme, "wallet.text_color").unwrap();
-
-    let prop = send_tokens_table.get_property("separator_color").unwrap();
-    prop.set_default_f32_multi(&[0.2, 0.2745, 0.2784, 1.]).unwrap();
+    wire_shape(&send_tokens_table, "separator_shape", &theme, "separator_shape").unwrap();
 
     let send_tokens_table = send_tokens_table
         .setup(|me| TokenTable::new(me, app.renderer.clone(), app.redraw_trigger.clone()))

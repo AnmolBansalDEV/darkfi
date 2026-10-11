@@ -36,12 +36,14 @@ use crate::{
     error::{Error, Result},
     expr,
     gfx::gfxtag,
+    mesh::rgba,
     prop::{
         Property, PropertyAtomicGuard, PropertyPermission, PropertyPtr, PropertySubType,
         PropertyType, PropertyValue, Role,
     },
     pubsub::Subscription,
     scene::{Pimpl, SceneNode, SceneNodePtr, SceneNodeType},
+    shape,
     ui::{get_ui_object3, get_ui_object_ptr, RedrawTrigger, VectorShape},
 };
 
@@ -87,6 +89,8 @@ pub fn shared_token_props() -> Vec<Property> {
     vec![
         // Generic surfaces
         color_prop("text_color", [0.92, 0.92, 0.92, 1.]),
+        shape_prop("separator_shape", shape::create_h_line([0.2, 0.2745, 0.2784, 1.])),
+        shape_prop("separator_dim_shape", shape::create_h_line([0.1333, 0.1725, 0.1725, 1.])),
         // Edit widget
         color_prop("edit.text_color", [0.92, 0.92, 0.92, 1.]),
         color_prop("edit.hi_bg_color", [0.35, 0.35, 0.35, 1.]),
@@ -106,6 +110,10 @@ pub fn shared_token_props() -> Vec<Property> {
         color_prop("chatview.action_text_color", [0.80, 0.80, 0.80, 1.]),
         color_prop("chatview.url_text_color", [0.70, 0.80, 0.90, 1.]),
         // Wallet
+        shape_prop("wallet.title_shape", VectorShape::new()),
+        shape_prop("wallet.addr_box_shape", shape::create_filled_box(rgba!(0x09212299))),
+        shape_prop("wallet.btn_shape", shape::create_outline_box(rgba!(0x14AEB8ff))),
+        shape_prop("wallet.btn_inactive_shape", shape::create_outline_box(rgba!(0x808080ff))),
         color_prop("wallet.text_color", [1., 1., 1., 1.]),
         color_prop("wallet.title_color", [0.6471, 0.8667, 0.8157, 1.]),
         color_prop("wallet.label_color", [0.6902, 1., 1., 1.]),
@@ -691,6 +699,8 @@ mod tests {
         let referenced = [
             // generic
             "text_color",
+            "separator_shape",
+            "separator_dim_shape",
             // edit
             "edit.text_color",
             "edit.hi_bg_color",

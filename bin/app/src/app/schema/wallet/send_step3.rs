@@ -33,7 +33,7 @@ use crate::{
     gfx::gfxtag,
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, PropertyRect, Role},
     scene::{SceneNodePtr, Slot},
-    theme::wire_color,
+    theme::{wire_color, wire_shape},
     ui::{BaseEdit, BaseEditType, Layer, Text, VectorArt, VectorShape},
     util::i18n::I18nBabelFish,
 };
@@ -214,16 +214,9 @@ pub async fn make(
     prop.set_default_expr(3, code).unwrap();
     prop.add_depend(Role::App, &addr_h_prop, 0, "addr_height");
     addr_bg_node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
-    let mut shape = VectorShape::new();
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::load_var("h"),
-        [0.0353, 0.1294, 0.1333, 0.60],
-    );
-    let prop = addr_bg_node.get_property("shape").unwrap();
-    prop.set_default_shape(0, shape).unwrap();
+    // Class wiring: the box follows the shared address-box token.
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_shape(&addr_bg_node, "shape", &theme, "wallet.addr_box_shape").unwrap();
     let addr_bg_node = addr_bg_node
         .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -427,7 +420,7 @@ pub async fn make(
     amount_wrapper.link(token_symbol_node.clone());
 
     // Add amount button with states
-    let (node, btn_layer_valid, btn_layer_grey) = create_bottom_button_with_states(
+    let (node, btn_layer_valid, btn_layer_inactive) = create_bottom_button_with_states(
         app,
         atom,
         &send_step3_layer,
@@ -437,7 +430,7 @@ pub async fn make(
         "add amount",
         &window_scale,
         i18n_fish,
-        false, // Start with invalid state (grey)
+        false, // Start with invalid (inactive) state
     )
     .await;
 
@@ -452,7 +445,7 @@ pub async fn make(
     let redraw = app.redraw_trigger.clone();
     let sg_root = app.sg_root.clone();
     let btn_layer_valid_clone = btn_layer_valid.clone();
-    let btn_layer_grey_clone = btn_layer_grey.clone();
+    let btn_layer_inactive_clone = btn_layer_inactive.clone();
     let listen_amount_text = app.ex.spawn(async move {
         while let Ok(_) = amount_text_sub.receive().await {
             let atom = &mut redraw.make_guard(gfxtag!("wallet amount input recv"));
@@ -498,11 +491,11 @@ pub async fn make(
                     }
                 };
 
-                // Cyan for valid, grey for invalid: switch button state layers
+                // Cyan for valid, inactive for invalid: switch button state layers
                 btn_layer_valid_clone
                     .set_property_bool(atom, Role::App, "is_visible", is_valid)
                     .unwrap();
-                btn_layer_grey_clone
+                btn_layer_inactive_clone
                     .set_property_bool(atom, Role::App, "is_visible", !is_valid)
                     .unwrap();
             }
@@ -573,10 +566,10 @@ pub async fn make(
                 {
                     send_layer_node.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
                 }
-                if let Some(send_layer_grey_node) =
-                    sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_grey")
+                if let Some(send_layer_inactive_node) =
+                    sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_inactive")
                 {
-                    send_layer_grey_node
+                    send_layer_inactive_node
                         .set_property_bool(atom, Role::App, "is_visible", true)
                         .unwrap();
                 }
