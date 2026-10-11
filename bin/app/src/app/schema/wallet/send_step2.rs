@@ -315,59 +315,33 @@ pub async fn make(
     send_step2_layer.link(node);
 
     // Add recipient button
-    let (node, btn_bg_valid, btn_bg_invalid, add_recipient_label_node) =
-        create_bottom_button_with_states(
-            app,
-            atom,
-            &send_step2_layer,
-            "send_add_recipient_btn",
-            &mut cc,
-            "add recipient",
-            &window_scale,
-            i18n_fish,
-            false,
-        )
-        .await;
+    let (node, btn_layer_valid, btn_layer_grey) = create_bottom_button_with_states(
+        app,
+        atom,
+        &send_step2_layer,
+        "send_add_recipient_btn",
+        &mut cc,
+        "add recipient",
+        "add recipient",
+        &window_scale,
+        i18n_fish,
+        false,
+    )
+    .await;
     let recipient_input2 = recipient_input.clone();
     let recipient_text = recipient_input.get_property("text").unwrap();
     let recipient_text_sub = recipient_text.subscribe_modify();
     let redraw = app.redraw_trigger.clone();
-    let btn_bg_valid_clone = btn_bg_valid.clone();
-    let btn_bg_invalid_clone = btn_bg_invalid.clone();
+    let btn_layer_valid_clone = btn_layer_valid.clone();
+    let btn_layer_grey_clone = btn_layer_grey.clone();
     let listen_recipient_text = app.ex.spawn(async move {
         while let Ok(_) = recipient_text_sub.receive().await {
             let atom = &mut redraw.make_guard(gfxtag!("wallet recipient input recv"));
-            let label_text_color = add_recipient_label_node.get_property("text_color").unwrap();
-            let btn_bg_valid_visible = btn_bg_valid_clone.get_property("is_visible").unwrap();
-            let btn_bg_invalid_visible = btn_bg_invalid_clone.get_property("is_visible").unwrap();
             let addr = recipient_input2.get_property_str("text").unwrap();
-            // Grey color for invalid
-            if addr.is_empty() {
-                label_text_color.set_f32(atom, Role::App, 0, 0.5).unwrap();
-                label_text_color.set_f32(atom, Role::App, 1, 0.5).unwrap();
-                label_text_color.set_f32(atom, Role::App, 2, 0.5).unwrap();
-                label_text_color.set_f32(atom, Role::App, 3, 1.).unwrap();
-                btn_bg_valid_visible.set_bool(atom, Role::App, 0, false).unwrap();
-                btn_bg_invalid_visible.set_bool(atom, Role::App, 0, true).unwrap();
-            } else {
-                // Cyan color for valid
-                if addr.clone().parse::<Address>().is_ok() {
-                    label_text_color.set_f32(atom, Role::App, 0, COLOR_CYAN[0]).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 1, COLOR_CYAN[1]).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 2, COLOR_CYAN[2]).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 3, COLOR_CYAN[3]).unwrap();
-                    btn_bg_valid_visible.set_bool(atom, Role::App, 0, true).unwrap();
-                    btn_bg_invalid_visible.set_bool(atom, Role::App, 0, false).unwrap();
-                } else {
-                    // Grey color for invalid
-                    label_text_color.set_f32(atom, Role::App, 0, 0.5).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 1, 0.5).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 2, 0.5).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 3, 1.).unwrap();
-                    btn_bg_valid_visible.set_bool(atom, Role::App, 0, false).unwrap();
-                    btn_bg_invalid_visible.set_bool(atom, Role::App, 0, true).unwrap();
-                }
-            }
+            // Cyan for valid, grey for invalid: switch button state layers
+            let valid = !addr.is_empty() && addr.parse::<Address>().is_ok();
+            btn_layer_valid_clone.set_property_bool(atom, Role::App, "is_visible", valid).unwrap();
+            btn_layer_grey_clone.set_property_bool(atom, Role::App, "is_visible", !valid).unwrap();
         }
     });
     app.tasks.lock().push(listen_recipient_text);

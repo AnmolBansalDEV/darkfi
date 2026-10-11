@@ -387,16 +387,17 @@ pub async fn make(
     .await;
 
     // Send button (bottom button)
-    let (node, _bg_valid, _bg_invalid, _label) = create_bottom_button_with_states(
+    let (node, send_btn_layer, _send_btn_layer_grey) = create_bottom_button_with_states(
         app,
         atom,
         &send_step4_layer,
         "send_btn",
         &mut cc,
         "send",
+        "building tx...",
         &window_scale,
         i18n_fish,
-        true,
+        false,
     )
     .await;
 
@@ -408,14 +409,6 @@ pub async fn make(
     node.register("click", slot).unwrap();
     let listen_click = app.ex.spawn(async move {
         while let Ok(_) = recvr.recv().await {
-            // Skip if the button is disabled
-            if let Some(btn_node) =
-                sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_btn_bg")
-            {
-                if !btn_node.get_property_bool("is_visible").unwrap() {
-                    continue;
-                }
-            }
             let atom = &mut redraw.make_guard(gfxtag!("send button"));
 
             step4_is_visible1.set(atom, false);
@@ -500,12 +493,6 @@ pub async fn make(
                 .await;
 
                 if data.tx_built {
-                    // Set send button label
-                    if let Some(send_label_node) = sg_root
-                        .lookup_node("/window/content/wallet/send_step4_layer/send_btn_label")
-                    {
-                        send_label_node.set_property_str(atom, Role::App, "text", "send").unwrap();
-                    }
                     // Show transaction fee
                     if let Some(tx_fee_label) = sg_root
                         .lookup_node("/window/content/wallet/send_step4_layer/send_fee_label")

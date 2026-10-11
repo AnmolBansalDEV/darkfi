@@ -714,27 +714,19 @@ async fn load_plugins(
                 }
 
                 // Reset step4 send button to disabled state
-                if let Some(send_label_node) =
-                    sg_root2.lookup_node("/window/content/wallet/send_step4_layer/send_btn_label")
+                if let Some(send_layer_node) =
+                    sg_root2.lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer")
                 {
-                    send_label_node.set_property_str(atom, Role::App, "text", "send").unwrap();
-                    let prop = send_label_node.get_property("text_color").unwrap();
-                    prop.set_f32(atom, Role::App, 0, 0.5).unwrap();
-                    prop.set_f32(atom, Role::App, 1, 0.5).unwrap();
-                    prop.set_f32(atom, Role::App, 2, 0.5).unwrap();
-                    prop.set_f32(atom, Role::App, 3, 1.).unwrap();
-                }
-                if let Some(send_bg_grey_node) =
-                    sg_root2.lookup_node("/window/content/wallet/send_step4_layer/send_btn_bg_grey")
-                {
-                    send_bg_grey_node
-                        .set_property_bool(atom, Role::App, "is_visible", true)
+                    send_layer_node
+                        .set_property_bool(atom, Role::App, "is_visible", false)
                         .unwrap();
                 }
-                if let Some(send_bg_node) =
-                    sg_root2.lookup_node("/window/content/wallet/send_step4_layer/send_btn_bg")
+                if let Some(send_layer_grey_node) = sg_root2
+                    .lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_grey")
                 {
-                    send_bg_node.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
+                    send_layer_grey_node
+                        .set_property_bool(atom, Role::App, "is_visible", true)
+                        .unwrap();
                 }
 
                 // Go back to step3

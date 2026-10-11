@@ -433,19 +433,19 @@ pub async fn make(
     amount_wrapper.link(token_symbol_node.clone());
 
     // Add amount button with states
-    let (node, btn_bg_valid, btn_bg_invalid, add_amount_label_node) =
-        create_bottom_button_with_states(
-            app,
-            atom,
-            &send_step3_layer,
-            "send_add_amount_btn",
-            &mut cc,
-            "add amount",
-            &window_scale,
-            i18n_fish,
-            false, // Start with invalid state (grey)
-        )
-        .await;
+    let (node, btn_layer_valid, btn_layer_grey) = create_bottom_button_with_states(
+        app,
+        atom,
+        &send_step3_layer,
+        "send_add_amount_btn",
+        &mut cc,
+        "add amount",
+        "add amount",
+        &window_scale,
+        i18n_fish,
+        false, // Start with invalid state (grey)
+    )
+    .await;
 
     // Amount input validation listener
     let amount_input2 = input_node.clone();
@@ -457,9 +457,8 @@ pub async fn make(
     let amount_text_sub = amount_text.subscribe_modify();
     let redraw = app.redraw_trigger.clone();
     let sg_root = app.sg_root.clone();
-    let btn_bg_valid_clone = btn_bg_valid.clone();
-    let btn_bg_invalid_clone = btn_bg_invalid.clone();
-    let add_amount_label_node_for_validation = add_amount_label_node.clone();
+    let btn_layer_valid_clone = btn_layer_valid.clone();
+    let btn_layer_grey_clone = btn_layer_grey.clone();
     let listen_amount_text = app.ex.spawn(async move {
         while let Ok(_) = amount_text_sub.receive().await {
             let atom = &mut redraw.make_guard(gfxtag!("wallet amount input recv"));
@@ -470,10 +469,6 @@ pub async fn make(
                 error_node.set_property_str(atom, Role::App, "text", "").unwrap();
             }
 
-            let label_text_color =
-                add_amount_label_node_for_validation.get_property("text_color").unwrap();
-            let btn_bg_valid_visible = btn_bg_valid_clone.get_property("is_visible").unwrap();
-            let btn_bg_invalid_visible = btn_bg_invalid_clone.get_property("is_visible").unwrap();
             let amount = amount_input2.get_property_str("text").unwrap();
 
             let sanitized_amount = if amount.is_empty() {
@@ -509,21 +504,13 @@ pub async fn make(
                     }
                 };
 
-                if is_valid {
-                    label_text_color.set_f32(atom, Role::App, 0, COLOR_CYAN[0]).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 1, COLOR_CYAN[1]).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 2, COLOR_CYAN[2]).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 3, COLOR_CYAN[3]).unwrap();
-                    btn_bg_valid_visible.set_bool(atom, Role::App, 0, true).unwrap();
-                    btn_bg_invalid_visible.set_bool(atom, Role::App, 0, false).unwrap();
-                } else {
-                    label_text_color.set_f32(atom, Role::App, 0, 0.5).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 1, 0.5).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 2, 0.5).unwrap();
-                    label_text_color.set_f32(atom, Role::App, 3, 1.).unwrap();
-                    btn_bg_valid_visible.set_bool(atom, Role::App, 0, false).unwrap();
-                    btn_bg_invalid_visible.set_bool(atom, Role::App, 0, true).unwrap();
-                }
+                // Cyan for valid, grey for invalid: switch button state layers
+                btn_layer_valid_clone
+                    .set_property_bool(atom, Role::App, "is_visible", is_valid)
+                    .unwrap();
+                btn_layer_grey_clone
+                    .set_property_bool(atom, Role::App, "is_visible", !is_valid)
+                    .unwrap();
             }
         }
     });
@@ -582,24 +569,22 @@ pub async fn make(
                     amount_node.set_property_str(atom, Role::App, "text", &amount).unwrap();
                 }
 
-                // Switch to step4 and set send button to "building tx..."
+                // Switch to step4 with the send button in "building tx..." state
                 step3_is_visible2.set(atom, false);
                 if let Some(step4) = sg_root.lookup_node("/window/content/wallet/send_step4_layer") {
                     step4.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
                 }
-                if let Some(send_label_node) = sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_btn_label") {
-                    send_label_node.set_property_str(atom, Role::App, "text", "building tx...").unwrap();
-                    let prop = send_label_node.get_property("text_color").unwrap();
-                    prop.set_f32(atom, Role::App, 0, 0.5).unwrap();
-                    prop.set_f32(atom, Role::App, 1, 0.5).unwrap();
-                    prop.set_f32(atom, Role::App, 2, 0.5).unwrap();
-                    prop.set_f32(atom, Role::App, 3, 1.).unwrap();
+                if let Some(send_layer_node) =
+                    sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer")
+                {
+                    send_layer_node.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
                 }
-                if let Some(send_bg_grey_node) = sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_btn_bg_grey") {
-                    send_bg_grey_node.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
-                }
-                if let Some(send_bg_node) = sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_btn_bg") {
-                    send_bg_node.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
+                if let Some(send_layer_grey_node) =
+                    sg_root.lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_grey")
+                {
+                    send_layer_grey_node
+                        .set_property_bool(atom, Role::App, "is_visible", true)
+                        .unwrap();
                 }
 
                 // Build the transaction via DrkPlugin

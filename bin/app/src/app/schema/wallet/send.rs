@@ -22,7 +22,6 @@ use darkfi_serial::Decodable;
 use crate::{
     app::App,
     gfx::gfxtag,
-    mesh::COLOR_CYAN,
     prop::{PropertyBool, PropertyFloat32, Role},
     scene::SceneNodePtr,
     util::i18n::I18nBabelFish,
@@ -104,25 +103,17 @@ pub async fn make(
             let atom = &mut redraw_for_built.make_guard(gfxtag!("tx built - update send button"));
 
             // Make send button active
-            if let Some(send_label_node) = sg_root_for_built
-                .lookup_node("/window/content/wallet/send_step4_layer/send_btn_label")
+            if let Some(send_layer_node) = sg_root_for_built
+                .lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer")
             {
-                send_label_node.set_property_str(atom, Role::App, "text", "send").unwrap();
-                let prop = send_label_node.get_property("text_color").unwrap();
-                prop.set_f32(atom, Role::App, 0, COLOR_CYAN[0]).unwrap();
-                prop.set_f32(atom, Role::App, 1, COLOR_CYAN[1]).unwrap();
-                prop.set_f32(atom, Role::App, 2, COLOR_CYAN[2]).unwrap();
-                prop.set_f32(atom, Role::App, 3, COLOR_CYAN[3]).unwrap();
+                send_layer_node.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
             }
-            if let Some(send_bg_grey_node) = sg_root_for_built
-                .lookup_node("/window/content/wallet/send_step4_layer/send_btn_bg_grey")
+            if let Some(send_layer_grey_node) = sg_root_for_built
+                .lookup_node("/window/content/wallet/send_step4_layer/send_btn_layer_grey")
             {
-                send_bg_grey_node.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
-            }
-            if let Some(send_bg_node) =
-                sg_root_for_built.lookup_node("/window/content/wallet/send_step4_layer/send_btn_bg")
-            {
-                send_bg_node.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
+                send_layer_grey_node
+                    .set_property_bool(atom, Role::App, "is_visible", false)
+                    .unwrap();
             }
 
             // Show transaction fee
