@@ -979,6 +979,19 @@ impl Property {
         atom.add(self.clone(), role, ModifyAction::SetCache(idxs));
         Ok(())
     }
+
+    pub fn set_cache_shape(
+        self: &Arc<Self>,
+        atom: &mut PropertyAtomicGuard,
+        role: Role,
+        i: usize,
+        val: Arc<VectorShape>,
+    ) -> Result<()> {
+        self.set_cache(i, PropertyValue::VectorShape(val))?;
+        atom.add(self.clone(), role, ModifyAction::SetCache(vec![i]));
+        Ok(())
+    }
+
     pub fn set_cache_u32_range(
         self: &Arc<Self>,
         atom: &mut PropertyAtomicGuard,

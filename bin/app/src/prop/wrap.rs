@@ -18,7 +18,7 @@
 
 use crate::{
     error::{Error, Result},
-    expr::{SExprMachine, SExprVal},
+    expr::{Op, SExprMachine, SExprVal},
     gfx::{Dimension, Rectangle},
     scene::SceneNode as SceneNode3,
     ui::VectorShape,
@@ -85,6 +85,50 @@ pub fn eval_f32_multi(
     Ok(())
 }
 
+/// Shape variant of the eval. The value slot holds a default-expr
+/// whose single variable is fed by one dependency edge: the shared
+/// shape-token pattern (`wire_shape`). On each call the dependency's
+/// current shape is copied (an `Arc` clone) into the cache, so
+/// `get_value` resolves the expr slot to the token's live shape.
+///
+/// Plain-value slots are untouched; exprs are restricted to exactly
+/// `[Op::LoadVar(local_name)]`.
+///
+/// Read-mask enforcement: dependency reads happen on behalf of `role`.
+pub fn eval_shape(
+    prop: &PropertyPtr,
+    atom: &mut PropertyAtomicGuard,
+    role: Role,
+    idx: usize,
+) -> Result<()> {
+    if !prop.is_expr(idx)? {
+        return Ok(())
+    }
+
+    let expr = prop.get_expr(idx)?;
+    let name = match expr.as_slice() {
+        [Op::LoadVar(name)] => name,
+        _ => return Err(Error::PropertyWrongType),
+    };
+
+    for dep in prop.get_depends() {
+        if dep.local_name != *name {
+            continue
+        }
+        let Some(dep_prop) = dep.prop.upgrade() else { continue };
+
+        if !dep_prop.can_read(role) {
+            return Err(Error::PropertyPermissionDenied)
+        }
+
+        let shape = dep_prop.get_value(dep.i)?.as_shape()?;
+        prop.set_cache_shape(atom, role, idx, shape)?;
+        return Ok(())
+    }
+
+    Ok(())
+}
+
 #[derive(Clone)]
 pub struct PropertyShape {
     prop: PropertyPtr,
@@ -112,6 +156,13 @@ impl PropertyShape {
 
     pub fn get(&self) -> Arc<VectorShape> {
         self.prop.get_shape(self.idx).unwrap()
+    }
+
+    /// Re-evaluate this property's shape expression (if any) against its
+    /// dependency globals. Called from the owning widget's draw path so
+    /// every pass computes from current dependency values.
+    pub fn eval(&self, atom: &mut PropertyAtomicGuard) -> Result<()> {
+        eval_shape(&self.prop(), atom, self.role, self.idx)
     }
 
     #[allow(dead_code)]

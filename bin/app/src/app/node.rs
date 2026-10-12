@@ -128,12 +128,13 @@ pub fn create_vector_art(name: &str) -> SceneNode {
     // Shape content: schema builds neutral shapes; themes rebuild themed
     // shapes structurally over them (design non-goal keeps shape colors
     // baked, so themes override the whole shape).
-    let prop = Property::new(
+    let mut prop = Property::new(
         "shape",
         PropertyType::VectorShape,
         PropertySubType::Null,
         PropertyPermission { read: Role::ALL, write: Role::App | Role::Theme | Role::User },
     );
+    prop.allow_exprs();
     node.add_property(prop).unwrap();
 
     let mut prop = Property::new(

@@ -146,6 +146,14 @@ impl VectorArt {
         }
         let rect_changed = self.rect.get() != prev_rect;
 
+        // The shape may follow a shared token
+        if let Err(e) = self.shape.eval(atom) {
+            warn!(
+                target: "ui::vector_art",
+                "Shape eval failure: {e}, node: {:?}", self.node.upgrade().unwrap()
+            );
+        }
+
         // Compute under the cache lock: the compute is synchronous, so a
         // concurrent invalidation either lands before us (we see None and
         // recompute with the newer state) or after us (it clears our result
