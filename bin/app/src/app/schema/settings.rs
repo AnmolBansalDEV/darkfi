@@ -295,34 +295,6 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
         .await;
     layer_node.link(node);
 
-    // Search Bar Background
-    let node = create_vector_art("emoji_picker_bg");
-    let prop = node.get_property("rect").unwrap();
-    prop.set_default_f32(0, 0.).unwrap();
-    let code = cc.compile("100").unwrap();
-    prop.set_default_expr(1, code).unwrap();
-    prop.set_default_expr(2, expr::load_var("w")).unwrap();
-    prop.set_default_expr(3, expr::load_var("50")).unwrap();
-    //prop.add_depend(Role::App, &emoji_dynamic_h_prop, 0, "dynamic_h");
-    node.set_property_u32(atom, Role::App, "z_index", 4).unwrap();
-
-    let mut shape = VectorShape::new();
-
-    // Top line
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(80.),
-        expr::load_var("w"),
-        expr::const_f32(1.),
-        [0.41, 0.6, 0.65, 1.],
-    );
-
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
-
-    let node =
-        node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
-    layer_node.link(node);
-
     // Search Bar Input
     let mut edit_nodes: Vec<SceneNodePtr> = vec![];
     let editbox_node = create_singleline_edit("search_input");
