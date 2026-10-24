@@ -137,6 +137,23 @@ struct Setting {
     prop: PropertyPtr,
 }
 
+struct SliderSpec {
+    min: f32,
+    max: f32,
+    step: f32,
+}
+
+// This is temporary. TODO: Unify all settings parameters
+fn slider_spec(setting_name: &str) -> Option<SliderSpec> {
+    match setting_name {
+        "win.scale" => Some(SliderSpec { min: 0.8, max: 1.2, step: 0.02 }),
+        "chat.font_size.mobile" | "chat.font_size.desktop" => {
+            Some(SliderSpec { min: 12., max: 72., step: 1. })
+        }
+        _ => None,
+    }
+}
+
 impl Setting {
     fn value_as_string(&self) -> String {
         match &self.prop.get_value(0).ok().unwrap() {
@@ -1081,17 +1098,17 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
             setting_layer_node.push_task(select_task);
         }
 
-        if setting_name == "win.scale" {
+        if let Some(spec) = slider_spec(&setting_name) {
             let node = create_slider("value_slider");
             node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
-            node.set_property_f32(atom, Role::App, "min", 0.8).unwrap();
-            node.set_property_f32(atom, Role::App, "max", 1.2).unwrap();
-            node.set_property_f32(atom, Role::App, "step", 0.02).unwrap();
+            node.set_property_f32(atom, Role::App, "min", spec.min).unwrap();
+            node.set_property_f32(atom, Role::App, "max", spec.max).unwrap();
+            node.set_property_f32(atom, Role::App, "step", spec.step).unwrap();
             node.set_property_bool(atom, Role::App, "show_stepper", true).unwrap();
 
             let saved = match setting_clone.get_value() {
-                PropertyValue::Float32(v) if (0.8..=1.2).contains(&v) => v,
-                _ => 1.,
+                PropertyValue::Float32(v) if (spec.min..=spec.max).contains(&v) => v,
+                _ => (spec.min + spec.max) / 2.,
             };
             node.set_property_f32(atom, Role::App, "value", saved).unwrap();
 
@@ -1121,7 +1138,7 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
             thumb_shape.join(shape::create_circle([0., 0.94, 1., 1.]).scaled(0.65));
             node.set_property_shape(atom, Role::App, "thumb_shape", thumb_shape).unwrap();
 
-            spawn_win_scale_listener(app, setting.clone(), &setting_layer_node, &node);
+            spawn_slider_listener(app, setting.clone(), &setting_layer_node, &node, spec.step);
 
             let node = node
                 .setup(|me| Slider::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
@@ -1253,7 +1270,7 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
                     })
                     .await;
                 setting_layer_node.link(node);
-            } else if setting_name != "win.scale" {
+            } else if slider_spec(&setting_name).is_none() {
                 let value_node = create_text("value_label");
                 let prop = value_node.get_property("rect").unwrap();
                 prop.clone()
@@ -1303,7 +1320,7 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
                 atom,
                 Role::App,
                 "is_active",
-                setting_name != "win.scale" && !is_enum,
+                slider_spec(&setting_name).is_none() && !is_enum,
             )
             .unwrap();
             let prop = node.get_property("rect").unwrap();
@@ -1525,7 +1542,7 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
                 .setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
                 .await;
             setting_layer_node.link(node);
-        } else if setting_name != "win.scale" {
+        } else if slider_spec(&setting_name).is_none() {
             let node = create_vector_art("confirm_btn_bg");
             let prop = node.get_property("rect").unwrap();
             prop.set_default_expr(0, cc.compile("w - CONFIRM_X_OFFSET").unwrap()).unwrap();
@@ -1637,8 +1654,8 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
 
                     if setting2.is_bool() {
                         refresh_bool_row(&setting2, &sg_root2, atom);
-                    } else if setting2.name == "win.scale" {
-                        reset_win_scale_row(&setting2, &sg_root2, atom);
+                    } else if slider_spec(&setting2.name).is_some() {
+                        reset_slider_row(&setting2, &sg_root2, atom);
                     }
 
                     // Show the selected setting value label (set its text empty)
@@ -1691,6 +1708,8 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
                     let Some(row) = sg_root2.lookup_node(&path) else { continue };
                     if setting.is_bool() {
                         refresh_bool_row(setting, &row, atom);
+                    } else if slider_spec(name).is_some() {
+                        sync_slider_row(&row, setting, atom);
                     } else if let Some(dropdown) = row.lookup_node("/value_dropdown") {
                         sync_dropdown(&dropdown, setting, atom);
                     } else if let Some(label) = row.lookup_node("/value_label") {
@@ -1715,25 +1734,31 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
     node.set_property_str(atom, Role::App, "text", &counter_text).unwrap();
 }
 
-fn spawn_win_scale_listener(
+fn spawn_slider_listener(
     app: &App,
     setting: Arc<Setting>,
     row_root: &SceneNodePtr,
     slider: &SceneNode,
+    step: f32,
 ) {
     let (slot, recvr) = Slot::new("slider_changed");
     slider.register("changed", slot).unwrap();
     let row_root = row_root.clone();
     let redraw = app.redraw_trigger.clone();
+    let name = setting.name.clone();
     let task = app.ex.spawn(async move {
         while let Ok(data) = recvr.recv().await {
-            let Ok(val) = deserialize::<f32>(&data) else { continue };
+            let Ok(mut val) = deserialize::<f32>(&data) else { continue };
+            // Snap to the step grid.
+            if step > 0. {
+                val = (val / step).round() * step;
+            }
             let atom = &mut redraw.make_guard(gfxtag!("settings slider changed"));
             if let Err(e) = setting.prop.set_f32(atom, Role::User, 0, val) {
-                error!(target: "app::settings", "failed to set win.scale: {e}");
+                error!(target: "app::settings", "failed to set {name}: {e}");
                 continue
             }
-            info!(target: "app::settings", "Applied win.scale live: {val}");
+            info!(target: "app::settings", "Applied {name} live: {val}");
             refresh_setting(setting.clone(), row_root.clone());
         }
     });
@@ -1760,10 +1785,22 @@ fn decode_selection_payload(data: &[u8]) -> Option<(u32, String)> {
     Some((idx, item))
 }
 
-fn reset_win_scale_row(setting: &Setting, row_root: &SceneNodePtr, atom: &mut PropertyAtomicGuard) {
+fn sync_slider_row(row_root: &SceneNodePtr, setting: &Setting, atom: &mut PropertyAtomicGuard) {
+    let Some(spec) = slider_spec(&setting.name) else { return };
+    let val = match setting.get_value() {
+        PropertyValue::Float32(v) => v.clamp(spec.min, spec.max),
+        _ => (spec.min + spec.max) / 2.,
+    };
+    if let Some(slider) = row_root.lookup_node("/value_slider") {
+        slider.set_property_f32(atom, Role::App, "value", val).unwrap();
+    }
+}
+
+fn reset_slider_row(setting: &Setting, row_root: &SceneNodePtr, atom: &mut PropertyAtomicGuard) {
+    let Some(spec) = slider_spec(&setting.name) else { return };
     let def = match setting.get_default() {
-        PropertyValue::Float32(v) => v.clamp(0.8, 1.2),
-        _ => 1.,
+        PropertyValue::Float32(v) => v.clamp(spec.min, spec.max),
+        _ => (spec.min + spec.max) / 2.,
     };
     if let Some(slider) = row_root.lookup_node("/value_slider") {
         slider.set_property_f32(atom, Role::App, "value", def).unwrap();
@@ -1838,11 +1875,10 @@ async fn update_setting(
         node.call_method("unfocus", vec![]).await.unwrap();
     }
 
-    // Re-enable the selector button so the row can be selected again
-    // The win.scale row is excluded: it uses a slider and its selector must
-    // stay disabled, since select() would unwrap a "/value_label" node that
-    // this row does not have
-    if setting.name != "win.scale" {
+    // Re-enable the selector button so the row can be selected again.
+    // Slider rows are excluded: they have no "/value_label" for
+    // select() to unwrap.
+    if slider_spec(&setting.name).is_none() {
         // Enum rows have no selector button, and bool rows keep theirs
         // always active, so the lookup is skipped or a no-op for them
         if let Some(node) = sn.lookup_node("/selector_btn") {
