@@ -117,6 +117,17 @@ pub fn create_setting(name: &str) -> SceneNode {
     prop.set_range_f32(0., f32::MAX);
     node.add_property(prop).unwrap();
 
+    let mut prop = Property::new(
+        "audio.master_volume",
+        PropertyType::Float32,
+        PropertySubType::Null,
+        PropertyPermission::default(),
+    );
+    prop.set_ui_text("Master Volume", "Master volume of the app");
+    prop.set_defaults_f32(vec![100.]).unwrap();
+    prop.set_range_f32(0., 100.);
+    node.add_property(prop).unwrap();
+
     node.add_method(
         "search",
         vec![("filter", "Filter string to search keys", CallArgType::Str)],

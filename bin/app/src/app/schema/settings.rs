@@ -150,6 +150,7 @@ fn slider_spec(setting_name: &str) -> Option<SliderSpec> {
         "chat.font_size.mobile" | "chat.font_size.desktop" => {
             Some(SliderSpec { min: 12., max: 72., step: 1. })
         }
+        "audio.master_volume" => Some(SliderSpec { min: 0., max: 100., step: 1. }),
         _ => None,
     }
 }

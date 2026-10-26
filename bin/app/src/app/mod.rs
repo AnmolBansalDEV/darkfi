@@ -248,6 +248,21 @@ impl App {
         self.start_procs(event_pub).await;
 
         self.is_started.store(true, Ordering::Release);
+
+        //TODO: Sfx Pimpl?
+        let setting_node = self.sg_root.lookup_node("/setting").unwrap();
+        let volume_prop = setting_node.get_property("audio.master_volume").unwrap();
+        let Ok(volume) = volume_prop.get_f32(0) else { panic!("audio.master_volume prop missing") };
+        sfx::set_master_volume(volume);
+        let volume_sub = volume_prop.subscribe_modify();
+        let task = self.ex.spawn(async move {
+            while let Ok((_role, _action, _guard)) = volume_sub.receive().await {
+                let Ok(val) = volume_prop.get_f32(0) else { continue };
+                sfx::set_master_volume(val);
+            }
+        });
+        self.tasks.lock().push(task);
+
         i!("App started");
     }
 

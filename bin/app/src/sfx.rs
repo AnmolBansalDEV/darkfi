@@ -28,7 +28,10 @@
 //! finished and resumed when the next one plays.
 
 use rodio::Source;
-use std::{io::Cursor, sync::LazyLock};
+use std::{
+    io::Cursor,
+    sync::{atomic, LazyLock},
+};
 
 #[cfg(any(target_os = "android", feature = "emulate-android"))]
 use std::{
@@ -171,12 +174,26 @@ fn init_android_context() {
     }
 }
 
+static MASTER_VOLUME: atomic::AtomicU32 = atomic::AtomicU32::new(100);
+
+fn master_volume() -> f32 {
+    MASTER_VOLUME.load(atomic::Ordering::Relaxed) as f32 / 100.
+}
+
+pub fn set_master_volume(pct: f32) {
+    MASTER_VOLUME.store(pct.clamp(0., 100.) as u32, atomic::Ordering::Relaxed);
+}
+
 impl Sfx {
     fn play(&self, sound: &rodio::buffer::SamplesBuffer) {
         // Notify the reaper before appending, so the stream is resumed
         #[cfg(any(target_os = "android", feature = "emulate-android"))]
         let _ = self.activity.send(());
-        self.mixer.add(sound.clone());
+        let volume = master_volume();
+        if volume <= 0. {
+            return
+        }
+        self.mixer.add(sound.clone().amplify(volume));
     }
 }
 
