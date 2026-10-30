@@ -69,6 +69,9 @@ pub type InstKey = (Timestamp, MessageId);
 /// Unconfirmed bodies render gray.
 const UNCONF_COLOR: [f32; 4] = [0.4, 0.4, 0.4, 1.];
 
+/// 4chan style greentext / quote.
+const GREENTEXT_COLOR: [f32; 4] = [0.709804, 0.741176, 0.407843, 1.];
+
 /// IRC CTCP ACTION framing prefix, e.g. `\x01ACTION waves\x01`.
 const CTCP_ACTION_PREFIX: &str = "\u{1}ACTION ";
 
@@ -205,6 +208,10 @@ impl PrivData {
             return format!("* {} {}", self.nick, self.text)
         }
         format!("{} {}", self.nick, self.text)
+    }
+
+    pub fn is_greentext(&self) -> bool {
+        !self.is_notice && self.text.starts_with('>')
     }
 
     /// Byte offset of the body within the rendered line text. This is
@@ -383,7 +390,9 @@ impl PrivMsgNode {
         };
         let nick_colors = read_nick_colors(&self.own.nick_colors);
         let nick_color = select_nick_color(&data.nick, &nick_colors);
-        let body_color = if data.is_action {
+        let body_color = if data.is_greentext() {
+            GREENTEXT_COLOR
+        } else if data.is_action {
             if data.confirmed {
                 self.own.action_text_color.get()
             } else {
