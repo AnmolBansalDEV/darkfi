@@ -55,19 +55,22 @@ class Dnetview:
         await self.connect_loop(rpc, node, info)
 
         if type == 'NORMAL':
-            await self.get_info(rpc, node, info)
             while True:
-                await asyncio.sleep(0.01)
-                data = await rpc.reader.readline()
                 try:
-                    data = json.loads(data)
-                    info[name] = (type, data)
-                    await self.queue.put(info)
+                    await self.get_info(rpc, node, info)
+                    while True:
+                        await asyncio.sleep(0.01)
+                        data = await rpc.reader.readline()
+                        data = json.loads(data)
+                        info[name] = (type, data)
+                        await self.queue.put(info)
                 except Exception as e:
                     logging.debug(f'{name} RPC on port {port} disconnected {e}')
                     # Attempt reconnection
+                    info[name] = (type, {})
+                    await self.queue.put(info)
+                    await asyncio.sleep(2)
                     await self.connect_loop(rpc, node, info)
-                    await self.get_info(rpc, node, info)
 
         if type == 'LILITH':
             while True:
@@ -76,6 +79,7 @@ class Dnetview:
                     await self.lilith_spawns(rpc, node, info)
                 except Exception as e:
                     logging.debug(f'{name} RPC on port {port} disconnected {e}')
+                    await asyncio.sleep(2)
                     await self.connect_loop(rpc, node, info)
 
     async def lilith_spawns(self, rpc, node, info):
