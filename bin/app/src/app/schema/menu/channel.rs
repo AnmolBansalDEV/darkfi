@@ -34,8 +34,9 @@ pub struct Channel {
 }
 
 use super::{
-    super::chat, edit_buttons, edit_switch::edit_switch, join_and_open_chat,
-    setup_add_button_validity, valid_key, BTN_TEXT_Y, CHANNEL_ITEM_HEIGHT, MENU_BTN_W_L,
+    super::chat, edit_buttons, edit_switch::edit_switch, join_and_open_chat, read_joined_channels,
+    setup_add_button_validity, valid_key, write_joined_channels, BTN_TEXT_Y, CHANNEL_ITEM_HEIGHT,
+    MENU_BTN_W_L,
 };
 use crate::{
     app::{
@@ -1342,6 +1343,36 @@ pub async fn make(
 
     // Connect cancel/done buttons and edit_active signal
     btns.connect_edit_handlers(app, &menu_node, None);
+
+    // Persist deleted items
+    let (edit_done_slot, edit_done_recvr) = Slot::new("channel_edit_done");
+    menu_node.register("edit_done", edit_done_slot).unwrap();
+
+    let app_db2 = app_db.clone();
+    let edit_sg_root = app.sg_root.clone();
+    let edit_redraw = app.redraw_trigger.clone();
+    let edit_done_listen = app.ex.spawn(async move {
+        while let Ok(data) = edit_done_recvr.recv().await {
+            let deleted_items: Vec<String> = deserialize(&data).unwrap();
+            for item in &deleted_items {
+                let name = item.trim_start_matches('#');
+                app_db2.channel_remove(name).await.unwrap();
+                i!("Removed channel: {item}");
+
+                let joined: Vec<String> =
+                    read_joined_channels().into_iter().filter(|c| c != item).collect();
+                write_joined_channels(&joined);
+
+                // Persist deleted items
+                let atom = &mut edit_redraw.make_guard(gfxtag!("channel_edit_done"));
+                let main_menu =
+                    edit_sg_root.lookup_node("/window/content/chat/menu_layer/main_menu").unwrap();
+                let items_prop = main_menu.get_property("items").unwrap();
+                items_prop.remove_str_item(atom, Role::App, item);
+            }
+        }
+    });
+    app.tasks.lock().push(edit_done_listen);
 
     // Only one input field may be focused (caret visible)
     edit_switch(&mut app.tasks.lock(), &[nickedit_node, secedit_node], app.ex.clone());

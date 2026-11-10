@@ -101,6 +101,13 @@ impl AppDb {
         Ok(())
     }
 
+    pub async fn channel_remove(&self, name: &str) -> Result<()> {
+        let conn = self.conn.lock().await;
+        conn.execute("DELETE FROM channels WHERE name = ?1", vec![Value::Text(name.to_string())])
+            .await?;
+        Ok(())
+    }
+
     pub async fn contacts(&self) -> Result<Vec<Contact>> {
         let conn = self.conn.lock().await;
         let mut stmt = conn.prepare("SELECT name, public FROM contacts ORDER BY name").await?;
@@ -133,6 +140,13 @@ impl AppDb {
             vec![Value::Text(contact.name.clone()), Value::Blob(contact.public.to_vec())],
         )
         .await?;
+        Ok(())
+    }
+
+    pub async fn contact_remove(&self, name: &str) -> Result<()> {
+        let conn = self.conn.lock().await;
+        conn.execute("DELETE FROM contacts WHERE name = ?1", vec![Value::Text(name.to_string())])
+            .await?;
         Ok(())
     }
 
@@ -322,6 +336,15 @@ mod tests {
             assert_eq!(contacts.len(), 1);
             assert_eq!(contacts[0].name, "alice");
             assert_eq!(contacts[0].public, seed_secret);
+
+            // Removed contacts must stay gone after a reopen
+            smol::block_on(db.contact_remove("alice")).unwrap();
+            assert!(smol::block_on(db.contacts()).unwrap().is_empty());
+            assert!(smol::block_on(db.contact_get("alice")).unwrap().is_none());
+            smol::block_on(
+                db.contact_insert(&Contact { name: "alice".into(), public: seed_secret }),
+            )
+            .unwrap();
 
             assert_eq!(smol::block_on(db.nick_get()).unwrap(), Some("testnick".into()));
 
