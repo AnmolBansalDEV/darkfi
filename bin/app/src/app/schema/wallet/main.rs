@@ -49,6 +49,7 @@ pub async fn make(
     window_scale: PropertyFloat32,
 ) -> SceneNodePtr {
     let atom = &mut PropertyAtomicGuard::none();
+    let theme = app.sg_root.lookup_node("/theme").unwrap();
 
     let mut cc = expr::Compiler::new();
     cc.add_const_f32("HEADER_HEIGHT", HEADER_HEIGHT);
@@ -143,6 +144,19 @@ pub async fn make(
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     feed_layer.link(node);
 
+    // Feed border
+    let node = create_vector_art("border");
+    let prop = node.get_property("rect").unwrap();
+    prop.set_default_f32(0, 0.).unwrap();
+    prop.set_default_f32(1, 0.).unwrap();
+    prop.set_default_expr(2, expr::load_var("w")).unwrap();
+    prop.set_default_expr(3, expr::load_var("h")).unwrap();
+    node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
+    wire_shape(&node, "shape", &theme, "wallet.feed_border_shape").unwrap();
+    let node =
+        node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
+    feed_layer.link(node);
+
     // The global feed chatview, bound to the reserved `*` pseudo-channel.
     // Starts below the feed header band; inset from the layer's sides
     // and bottom by FEED_LAYER_PADDING (the top is flush under the
@@ -170,7 +184,6 @@ pub async fn make(
     node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
 
     // Class wiring onto the shared /theme tokens.
-    let theme = app.sg_root.lookup_node("/theme").unwrap();
     wire_color(&node, "timestamp_color", &theme, "chatview.timestamp_color").unwrap();
     wire_color(&node, "text_color", &theme, "chatview.text_color").unwrap();
     wire_color(&node, "hi_bg_color", &theme, "chatview.hi_bg_color").unwrap();
@@ -331,6 +344,19 @@ pub async fn make(
         [0.28, 0.28, 0.28, 1.],
     );
     node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    let node =
+        node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
+    feed_rolled_layer.link(node);
+
+    // Rolled strip border
+    let node = create_vector_art("border");
+    let prop = node.get_property("rect").unwrap();
+    prop.set_default_f32(0, 0.).unwrap();
+    prop.set_default_f32(1, 0.).unwrap();
+    prop.set_default_expr(2, expr::load_var("w")).unwrap();
+    prop.set_default_expr(3, expr::load_var("h")).unwrap();
+    node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
+    wire_shape(&node, "shape", &theme, "wallet.feed_border_shape").unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     feed_rolled_layer.link(node);

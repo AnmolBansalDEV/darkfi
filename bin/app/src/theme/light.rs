@@ -105,7 +105,8 @@ async fn light_apply(ctx: &ThemeCtx) -> Result<()> {
     // schema's minimal defaults.
     //
     // Expanded layer: body + header band. Rolled strip: the whole
-    // strip is header.
+    // strip is header. The feed border is a separate token-wired node;
+    // the theme recolors it below.
     let feed_bg = sg_root.lookup_node("/window/content/wallet/main_layer/feed_layer/bg").unwrap();
     let mut shape = VectorShape::new();
     shape.add_filled_box(
@@ -137,6 +138,13 @@ async fn light_apply(ctx: &ThemeCtx) -> Result<()> {
     );
     let prop = rolled_bg.get_property("shape").unwrap();
     ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
+
+    // Feed border: the theme's red.
+    ctx.set_shared_token_shape(
+        atom,
+        "wallet.feed_border_shape",
+        shape::create_outline_box(rgba!(0xF41740ff)),
+    )?;
 
     // Chat button on the wallet main screen
     let node = sg_root.lookup_node("/window/content/wallet/main_layer/chat_btn_shape").unwrap();

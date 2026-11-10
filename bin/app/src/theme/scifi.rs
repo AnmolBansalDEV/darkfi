@@ -280,14 +280,6 @@ async fn scifi_apply(ctx: &ThemeCtx) -> Result<()> {
             8,
             0.2,
         );
-        shape.add_outline(
-            expr::const_f32(0.),
-            expr::const_f32(0.),
-            expr::load_var("w"),
-            expr::load_var("h"),
-            1.,
-            rgba!(0x00F0FFff),
-        );
         let prop = node.get_property("shape").unwrap();
         ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(std::sync::Arc::new(shape)))?;
     }
@@ -307,17 +299,14 @@ async fn scifi_apply(ctx: &ThemeCtx) -> Result<()> {
             8,
             0.2,
         );
-        shape.add_outline(
-            expr::const_f32(0.),
-            expr::const_f32(0.),
-            expr::load_var("w"),
-            expr::load_var("h"),
-            1.,
-            rgba!(0x00F0FFff),
-        );
         let prop = node.get_property("shape").unwrap();
         ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(std::sync::Arc::new(shape)))?;
     }
+    ctx.set_shared_token_shape(
+        atom,
+        "wallet.feed_border_shape",
+        shape::create_outline_box(rgba!(0x00F0FFff)),
+    )?;
     for path in [
         "/window/content/wallet/main_layer/feed_layer",
         "/window/content/wallet/main_layer/feed_rolled_layer",
