@@ -55,7 +55,7 @@ use crate::{
     app::schema::{
         ensure_joined_channels_seeded,
         menu::{channel::Channel, contact::Contact},
-        read_joined_channels,
+        outbound_slot, read_joined_channels,
     },
     db::AppDbPtr,
     error::{Error, Result},
@@ -503,37 +503,41 @@ impl DarkIrc {
         }
     }
 
-    /// Update the `outbound_peers` property with the outgoing connection slots addrs.
-    /// Allows us to monitor the network state of our p2p node.
-    /// Intermediate states append ` (status)` to the addr.
-    async fn relay_outbound_slots(dnet_sub: Subscription<DnetEvent>, prop: PropertyPtr) {
+    /// Update the `outbound_peers` and `outbound_slot_states` properties
+    /// with the outgoing connection slots. Allows us to monitor the
+    /// network state of our p2p node.
+    async fn relay_outbound_slots(
+        dnet_sub: Subscription<DnetEvent>,
+        urls: PropertyPtr,
+        states: PropertyPtr,
+    ) {
         loop {
             let event = dnet_sub.receive().await;
-            let (slot, kind, addr) = match event {
+            let (slot, state, addr) = match event {
                 DnetEvent::OutboundSlotConnected(info) => {
-                    (info.slot, "connected", Some(info.addr.to_string()))
+                    (info.slot, outbound_slot::STATE_CONNECTED, Some(info.addr.to_string()))
                 }
                 DnetEvent::OutboundSlotConnecting(info) => {
-                    (info.slot, "connecting", Some(info.addr.to_string()))
+                    (info.slot, outbound_slot::STATE_CONNECTING, Some(info.addr.to_string()))
                 }
-                DnetEvent::OutboundSlotDisconnected(info) => (info.slot, "disconnected", None),
-                DnetEvent::OutboundSlotSleeping(info) => (info.slot, "sleeping", None),
+                DnetEvent::OutboundSlotDisconnected(info) => {
+                    (info.slot, outbound_slot::STATE_DISCONNECTED, Some("No Peer".to_string()))
+                }
+                DnetEvent::OutboundSlotSleeping(info) => {
+                    (info.slot, outbound_slot::STATE_SLEEPING, Some("No Peer".to_string()))
+                }
                 _ => continue,
             };
 
             let mut atom = PropertyAtomicGuard::none();
             let idx = slot as usize;
-            assert!(idx < prop.get_len());
+            assert!(idx < urls.get_len());
+            assert!(idx < states.get_len());
             match addr {
-                Some(addr) if kind == "connected" => {
-                    prop.set_str(&mut atom, Role::Internal, idx, addr).unwrap();
-                }
-                Some(addr) => {
-                    let val = format!("{addr} ({kind})");
-                    prop.set_str(&mut atom, Role::Internal, idx, val).unwrap();
-                }
-                None => prop.set_null(&mut atom, Role::Internal, idx).unwrap(),
+                Some(addr) => urls.set_str(&mut atom, Role::Internal, idx, addr).unwrap(),
+                None => urls.set_null(&mut atom, Role::Internal, idx).unwrap(),
             }
+            states.set_u32(&mut atom, Role::Internal, idx, state).unwrap();
         }
     }
 
@@ -942,12 +946,15 @@ impl DarkIrc {
         i!("Manual P2P stop triggered");
         self.p2p.clone().stop().await;
 
-        // Stopped outbound slots emit no dnet events, so clear the property here
+        // Stopped outbound slots emit no dnet events, so clear the
+        // properties here
         let node = self.node.upgrade().unwrap();
-        let prop = node.get_property("outbound_peers").unwrap();
+        let urls = node.get_property("outbound_peers").unwrap();
+        let states = node.get_property("outbound_slot_states").unwrap();
         let mut atom = PropertyAtomicGuard::none();
-        for idx in 0..prop.get_len() {
-            prop.set_null(&mut atom, Role::Internal, idx).unwrap();
+        for idx in 0..urls.get_len() {
+            urls.set_null(&mut atom, Role::Internal, idx).unwrap();
+            states.set_u32(&mut atom, Role::Internal, idx, outbound_slot::STATE_SLEEPING).unwrap();
         }
 
         self.notify_connect(0, self.event_graph.is_synced()).await;
@@ -1104,8 +1111,9 @@ impl DarkIrc {
         if DNET_ENABLED {
             let dnet_sub = self.p2p.dnet_subscribe().await;
             let node = self.node.upgrade().unwrap();
-            let prop = node.get_property("outbound_peers").unwrap();
-            let dnet_task = ex.spawn(Self::relay_outbound_slots(dnet_sub, prop));
+            let urls = node.get_property("outbound_peers").unwrap();
+            let states = node.get_property("outbound_slot_states").unwrap();
+            let dnet_task = ex.spawn(Self::relay_outbound_slots(dnet_sub, urls, states));
             tasks.push(dnet_task);
         }
 

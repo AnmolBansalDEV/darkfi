@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-use std::{fs::File, io::Write};
+use std::{fs::File, io::Write, time::Instant};
 
 use darkfi::system::msleep;
 
@@ -50,6 +50,13 @@ pub mod wallet;
 
 macro_rules! i { ($($arg:tt)*) => { info!(target: "app::schema", $($arg)*); } }
 macro_rules! e { ($($arg:tt)*) => { error!(target: "app::schema", $($arg)*); } }
+
+pub mod outbound_slot {
+    pub const STATE_SLEEPING: u32 = 0;
+    pub const STATE_CONNECTING: u32 = 1;
+    pub const STATE_CONNECTED: u32 = 2;
+    pub const STATE_DISCONNECTED: u32 = 3;
+}
 
 #[cfg(any(target_os = "android", feature = "emulate-android"))]
 mod android_ui_consts {
@@ -107,7 +114,7 @@ mod android_ui_consts {
     pub const SPLASH_FONTSIZE: f32 = 52.;
     pub const SPLASH_MARGIN: f32 = 40.;
 
-    pub const NETSTAT_OVERLAY_HEIGHT: f32 = 960.;
+    pub const NETSTAT_OVERLAY_HEIGHT: f32 = 1120.;
     pub const NETSTAT_OVERLAY_SEP_X: f32 = 2.;
     pub const NETSTAT_OVERLAY_SEP_Y: f32 = 440.;
     pub const NETSTAT_OVERLAY_SEP_H: f32 = 2.;
@@ -116,7 +123,17 @@ mod android_ui_consts {
     pub const NETSTAT_OVERLAY_TEXT_MAX: f32 = 4000.;
     pub const NETSTAT_OVERLAY_P2P_LABEL_Y: f32 = 100.;
     pub const NETSTAT_OVERLAY_OUTBOUND_LABEL_Y: f32 = 540.;
-    pub const NETSTAT_OVERLAY_CONN_INFO_Y: f32 = 660.;
+    pub const NETSTAT_OVERLAY_CONN_INFO_Y: f32 = 640.;
+    pub const NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE: f32 = NETSTAT_OVERLAY_BTN_FONTSIZE;
+    pub const NETSTAT_OVERLAY_OUTBOUND_STATUS_FONTSIZE: f32 =
+        NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 0.85;
+    pub const NETSTAT_OVERLAY_OUTBOUND_STATUS_TEXT_ALPHA: f32 = 0.55;
+    pub const NETSTAT_OVERLAY_OUTBOUND_ROW_PITCH: f32 = NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 1.2 +
+        NETSTAT_OVERLAY_OUTBOUND_STATUS_FONTSIZE * 1.2 +
+        NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 0.5;
+    pub const NETSTAT_OVERLAY_OUTBOUND_ICON_SIZE: f32 = NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 0.6;
+    pub const NETSTAT_OVERLAY_OUTBOUND_GLOW_DIAMETER: f32 = NETSTAT_OVERLAY_OUTBOUND_ICON_SIZE * 3.;
+    pub const CONNECTING_PULSE_MS: u64 = 1200;
     pub const NETSTAT_OVERLAY_TOGGLE_NEG_X: f32 = 240.;
     pub const NETSTAT_OVERLAY_TOGGLE_R_PAD: f32 = 40.;
     pub const NETSTAT_OVERLAY_TOGGLE_Y: f32 = 40.;
@@ -234,7 +251,7 @@ mod ui_consts {
     pub const SPLASH_FONTSIZE: f32 = 26.;
     pub const SPLASH_MARGIN: f32 = 20.;
 
-    pub const NETSTAT_OVERLAY_HEIGHT: f32 = 480.;
+    pub const NETSTAT_OVERLAY_HEIGHT: f32 = 560.;
     pub const NETSTAT_OVERLAY_SEP_X: f32 = 1.;
     pub const NETSTAT_OVERLAY_SEP_Y: f32 = 220.;
     pub const NETSTAT_OVERLAY_SEP_H: f32 = 1.;
@@ -243,7 +260,17 @@ mod ui_consts {
     pub const NETSTAT_OVERLAY_TEXT_MAX: f32 = 2000.;
     pub const NETSTAT_OVERLAY_P2P_LABEL_Y: f32 = 50.;
     pub const NETSTAT_OVERLAY_OUTBOUND_LABEL_Y: f32 = 270.;
-    pub const NETSTAT_OVERLAY_CONN_INFO_Y: f32 = 330.;
+    pub const NETSTAT_OVERLAY_CONN_INFO_Y: f32 = 320.;
+    pub const NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE: f32 = NETSTAT_OVERLAY_BTN_FONTSIZE;
+    pub const NETSTAT_OVERLAY_OUTBOUND_STATUS_FONTSIZE: f32 =
+        NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 0.85;
+    pub const NETSTAT_OVERLAY_OUTBOUND_STATUS_TEXT_ALPHA: f32 = 0.55;
+    pub const NETSTAT_OVERLAY_OUTBOUND_ROW_PITCH: f32 = NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 1.2 +
+        NETSTAT_OVERLAY_OUTBOUND_STATUS_FONTSIZE * 1.2 +
+        NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 0.5;
+    pub const NETSTAT_OVERLAY_OUTBOUND_ICON_SIZE: f32 = NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 0.6;
+    pub const NETSTAT_OVERLAY_OUTBOUND_GLOW_DIAMETER: f32 = NETSTAT_OVERLAY_OUTBOUND_ICON_SIZE * 3.;
+    pub const CONNECTING_PULSE_MS: u64 = 1200;
     pub const NETSTAT_OVERLAY_TOGGLE_NEG_X: f32 = 120.;
     pub const NETSTAT_OVERLAY_TOGGLE_R_PAD: f32 = 20.;
     pub const NETSTAT_OVERLAY_TOGGLE_Y: f32 = 20.;
@@ -317,6 +344,126 @@ pub fn append_joined_channel(name: &str) {
 /// Rewrite the whole joined list (used for first-run seed and main-menu edit_done sync).
 pub fn write_joined_channels(items: &[String]) {
     let _ = std::fs::write(get_joined_channels_filename(), items.join("\n"));
+}
+
+/// One netstatus overlay outbound slot row
+async fn build_outbound(
+    app: &App,
+    overlay: &SceneNodePtr,
+    atom: &mut PropertyAtomicGuard,
+    window_scale: &PropertyFloat32,
+    i18n_fish: &I18nBabelFish,
+    idx: usize,
+) {
+    let row_y = NETSTAT_OVERLAY_CONN_INFO_Y + idx as f32 * NETSTAT_OVERLAY_OUTBOUND_ROW_PITCH;
+    let icon_r = NETSTAT_OVERLAY_OUTBOUND_ICON_SIZE / 2.;
+    let glow_d = NETSTAT_OVERLAY_OUTBOUND_GLOW_DIAMETER;
+
+    let node = create_vector_art(&format!("outbound_status_icon_{idx}"));
+    let prop = node.get_property("rect").unwrap();
+    prop.set_default_f32(0, NETSTAT_OVERLAY_TEXT_X).unwrap();
+    prop.set_default_f32(1, row_y + (NETSTAT_OVERLAY_OUTBOUND_ROW_PITCH - icon_r * 2.) / 2.)
+        .unwrap();
+    prop.set_default_f32(2, icon_r * 2.).unwrap();
+    prop.set_default_f32(3, icon_r * 2.).unwrap();
+    node.set_property_shape(
+        atom,
+        Role::App,
+        "shape",
+        shape::create_ring([0.27, 0.4, 0.4, 1.], icon_r, icon_r * 3. / 8.)
+            .offset(Point::new(icon_r, icon_r)),
+    )
+    .unwrap();
+    node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
+    let node =
+        node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
+    overlay.link(node);
+
+    let mut glow = VectorShape::new();
+    // The glow arc is generated at half the width param.
+    glow.add_radial_glow(
+        expr::const_f32(glow_d / 2.),
+        expr::const_f32(glow_d / 2.),
+        expr::const_f32(glow_d),
+        expr::const_f32(glow_d),
+        32,
+        0.,
+        2. * std::f32::consts::PI,
+        [0.27, 0.4, 0.4, 0.5],
+    );
+    let node = create_vector_art(&format!("outbound_status_glow_{idx}"));
+    let prop = node.get_property("rect").unwrap();
+    prop.set_default_f32(0, NETSTAT_OVERLAY_TEXT_X + (icon_r * 2. - glow_d) / 2.).unwrap();
+    prop.set_default_f32(
+        1,
+        row_y +
+            (NETSTAT_OVERLAY_OUTBOUND_ROW_PITCH - icon_r * 2.) / 2. +
+            (icon_r * 2. - glow_d) / 2.,
+    )
+    .unwrap();
+    prop.set_default_f32(2, glow_d).unwrap();
+    prop.set_default_f32(3, glow_d).unwrap();
+    node.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
+    node.set_property_shape(atom, Role::App, "shape", glow).unwrap();
+    node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
+    let node =
+        node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
+    overlay.link(node);
+
+    for (name, text, font_size, color) in [
+        (
+            "outbound_url_{idx}",
+            "tcp+tls://dasman.xyz:9600",
+            NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE,
+            [1., 1., 1., 1.],
+        ),
+        (
+            "outbound_status_{idx}",
+            "sleeping",
+            NETSTAT_OVERLAY_OUTBOUND_STATUS_FONTSIZE,
+            [1., 1., 1., NETSTAT_OVERLAY_OUTBOUND_STATUS_TEXT_ALPHA],
+        ),
+    ] {
+        let name = name.replace("{idx}", &idx.to_string());
+        let node = create_text(&name);
+        let prop = node.get_property("rect").unwrap();
+        prop.set_default_f32(
+            0,
+            NETSTAT_OVERLAY_TEXT_X + NETSTAT_OVERLAY_OUTBOUND_ICON_SIZE * 1.875,
+        )
+        .unwrap();
+        prop.set_default_f32(
+            1,
+            row_y +
+                if name.starts_with("outbound_url") {
+                    0.
+                } else {
+                    NETSTAT_OVERLAY_OUTBOUND_URL_FONTSIZE * 1.2
+                },
+        )
+        .unwrap();
+        prop.set_default_f32(2, NETSTAT_OVERLAY_TEXT_MAX).unwrap();
+        prop.set_default_f32(3, NETSTAT_OVERLAY_TEXT_MAX).unwrap();
+        node.get_property("font_size").unwrap().set_default_f32(0, font_size).unwrap();
+        node.get_property("lineheight").unwrap().set_default_f32(0, 1.2).unwrap();
+        node.set_property_str(atom, Role::App, "text", text).unwrap();
+        node.set_property_enum(atom, Role::App, "text_align", "left").unwrap();
+        node.get_property("text_color").unwrap().set_default_f32_multi(&color).unwrap();
+        node.set_property_bool(atom, Role::App, "use_i18n", false).unwrap();
+        node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
+        let node = node
+            .setup(|me| {
+                Text::new(
+                    me,
+                    window_scale.clone(),
+                    app.renderer.clone(),
+                    i18n_fish.clone(),
+                    app.redraw_trigger.clone(),
+                )
+            })
+            .await;
+        overlay.link(node);
+    }
 }
 
 pub async fn make(
@@ -1203,8 +1350,8 @@ pub async fn make(
                     .set_property_str(atom, Role::App, "text", toggle_text)
                     .unwrap();
 
-                // While the overlay is shown, keep the conn_info text in sync
-                // with the darkirc outbound peers
+                // While the overlay is shown, keep the outbound slot rows
+                // in sync with the darkirc outbound peers.
                 let sg_root2 = sg_root.clone();
                 let redraw2 = redraw.clone();
                 _conn_info_task = Some(ex_fade.spawn(async move {
@@ -1212,27 +1359,137 @@ pub async fn make(
                         e!("DarkIrc plugin has not been loaded");
                         return
                     };
-                    let conn_info = sg_root2
-                        .lookup_node("/window/content/chat/netstatus_overlay/conn_info")
-                        .unwrap();
-                    let conn_info_text =
-                        PropertyStr::wrap(&conn_info, Role::App, "text", 0).unwrap();
+                    let overlay =
+                        sg_root2.lookup_node("/window/content/chat/netstatus_overlay").unwrap();
                     let outbound_peers = darkirc.get_property("outbound_peers").unwrap();
                     let outbound_peers_sub = outbound_peers.subscribe_modify();
+                    let outbound_states = darkirc.get_property("outbound_slot_states").unwrap();
+
+                    let mut icons = vec![];
+                    let mut glows = vec![];
+                    let mut url_texts = vec![];
+                    let mut status_texts = vec![];
+                    for idx in 0..outbound_peers.get_len() {
+                        icons.push(
+                            overlay.lookup_node(format!("/outbound_status_icon_{idx}")).unwrap(),
+                        );
+                        glows.push(
+                            overlay.lookup_node(format!("/outbound_status_glow_{idx}")).unwrap(),
+                        );
+                        let url_node = overlay.lookup_node(format!("/outbound_url_{idx}")).unwrap();
+                        url_texts.push(PropertyStr::wrap(&url_node, Role::App, "text", 0).unwrap());
+                        let status_node =
+                            overlay.lookup_node(format!("/outbound_status_{idx}")).unwrap();
+                        status_texts
+                            .push(PropertyStr::wrap(&status_node, Role::App, "text", 0).unwrap());
+                    }
+
+                    let mut pulse_epoch: Option<Instant> = None;
 
                     loop {
-                        let mut lines = vec![];
-                        for idx in 0..outbound_peers.get_len() {
-                            match outbound_peers.get_str_opt(idx) {
-                                Ok(Some(url)) => lines.push(format!("{idx}  {url}")),
-                                _ => lines.push(format!("{idx}  sleeping")),
+                        let atom = &mut redraw2.make_guard(gfxtag!("conn_info update"));
+                        let mut connecting = false;
+                        let factor = match pulse_epoch {
+                            Some(epoch) => {
+                                let elapsed = epoch.elapsed().as_millis() as f32;
+                                let cycle = elapsed % CONNECTING_PULSE_MS as f32;
+                                (std::f32::consts::PI * cycle / CONNECTING_PULSE_MS as f32).sin()
                             }
+                            None => 0.,
+                        };
+                        for idx in 0..outbound_peers.get_len() {
+                            // No url for this slot yet: empty line.
+                            let url =
+                                outbound_peers.get_str_opt(idx).unwrap_or(None).unwrap_or_default();
+                            let state = outbound_states
+                                .get_u32_opt(idx)
+                                .unwrap_or(None)
+                                .unwrap_or(outbound_slot::STATE_SLEEPING);
+                            let dialing = state == outbound_slot::STATE_CONNECTING;
+                            connecting |= dialing;
+                            let (icon_color, glow_color) = match state {
+                                outbound_slot::STATE_SLEEPING => {
+                                    ([0.27, 0.4, 0.4, 1.], [0.27, 0.4, 0.4, 0.5])
+                                }
+                                outbound_slot::STATE_CONNECTING => {
+                                    ([1., 0.84, 0., factor], [1., 0.84, 0., 0.5 * factor])
+                                }
+                                outbound_slot::STATE_CONNECTED => {
+                                    ([0.2, 1., 0.6, 1.], [0.2, 1., 0.6, 0.5])
+                                }
+                                outbound_slot::STATE_DISCONNECTED => {
+                                    ([1., 0., 0.25, 1.], [1., 0., 0.25, 0.5])
+                                }
+                                _ => panic!("outbound_slot: unknown state {state}"),
+                            };
+                            let icon_r = NETSTAT_OVERLAY_OUTBOUND_ICON_SIZE / 2.;
+                            let icon_shape = if state == outbound_slot::STATE_SLEEPING {
+                                shape::create_ring(icon_color, icon_r, icon_r * 3. / 8.)
+                                    .offset(Point::new(icon_r, icon_r))
+                            } else {
+                                shape::create_circle(icon_color)
+                                    .scaled(icon_r)
+                                    .offset(Point::new(icon_r, icon_r))
+                            };
+                            icons[idx]
+                                .set_property_shape(atom, Role::App, "shape", icon_shape)
+                                .unwrap();
+                            glows[idx]
+                                .set_property_bool(
+                                    atom,
+                                    Role::App,
+                                    "is_visible",
+                                    state != outbound_slot::STATE_SLEEPING,
+                                )
+                                .unwrap();
+                            let glow_d = NETSTAT_OVERLAY_OUTBOUND_GLOW_DIAMETER;
+                            let mut glow = VectorShape::new();
+                            // The glow arc is generated at half the width param.
+                            glow.add_radial_glow(
+                                expr::const_f32(glow_d / 2.),
+                                expr::const_f32(glow_d / 2.),
+                                expr::const_f32(glow_d),
+                                expr::const_f32(glow_d),
+                                32,
+                                0.,
+                                2. * std::f32::consts::PI,
+                                glow_color,
+                            );
+                            glows[idx].set_property_shape(atom, Role::App, "shape", glow).unwrap();
+                            let status = match state {
+                                outbound_slot::STATE_SLEEPING => "sleeping",
+                                outbound_slot::STATE_CONNECTING => "connecting...",
+                                outbound_slot::STATE_CONNECTED => "connected",
+                                outbound_slot::STATE_DISCONNECTED => "disconnected",
+                                _ => panic!("outbound_slot: unknown state {state}"),
+                            };
+                            status_texts[idx].set(atom, status);
+                            url_texts[idx].set(atom, url);
                         }
 
-                        let atom = &mut redraw2.make_guard(gfxtag!("conn_info update"));
-                        conn_info_text.set(atom, lines.join("\n"));
+                        if connecting {
+                            if pulse_epoch.is_none() {
+                                pulse_epoch = Some(Instant::now());
+                            }
+                        } else {
+                            pulse_epoch = None;
+                        }
 
-                        let Ok(_) = outbound_peers_sub.receive().await else { break };
+                        // Wait for the next state change, pulsing while
+                        // dialing. `true` means stop (publisher gone).
+                        let recv = async { outbound_peers_sub.receive().await.is_err() };
+                        let stop = if connecting {
+                            let tick = async {
+                                msleep(CONNECTING_PULSE_MS / 24).await;
+                                false
+                            };
+                            smol::future::race(recv, tick).await
+                        } else {
+                            recv.await
+                        };
+                        if stop {
+                            break
+                        }
                     }
                 }));
             } else {
@@ -1662,44 +1919,10 @@ pub async fn make(
         .await;
     overlay_node.link(node);
 
-    let node = create_text("conn_info");
-    let prop = node.get_property("rect").unwrap();
-    prop.set_default_f32(0, NETSTAT_OVERLAY_TEXT_X).unwrap();
-    prop.set_default_f32(1, NETSTAT_OVERLAY_CONN_INFO_Y).unwrap();
-    prop.set_default_f32(2, NETSTAT_OVERLAY_TEXT_MAX).unwrap();
-    prop.set_default_f32(3, NETSTAT_OVERLAY_TEXT_MAX).unwrap();
-    node.get_property("font_size")
-        .unwrap()
-        .set_default_f32(0, NETSTAT_OVERLAY_BTN_FONTSIZE)
-        .unwrap();
-    #[cfg(not(feature = "enable-plugin-darkirc"))]
-    node.set_property_str(
-        atom,
-        Role::App,
-        "text",
-        indoc::indoc! {"
-            0  tcp+tls://dasman.xyz:9600
-            1  tcp+tls://dasman.xyz:9600
-            2  tcp+tls://dasman.xyz:9600
-        "},
-    )
-    .unwrap();
-    node.set_property_enum(atom, Role::App, "text_align", "left").unwrap();
-    let prop = node.get_property("text_color").unwrap();
-    prop.set_default_f32_multi(&[1., 1., 1., 1.]).unwrap();
-    node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
-    let node = node
-        .setup(|me| {
-            Text::new(
-                me,
-                window_scale.clone(),
-                app.renderer.clone(),
-                i18n_fish.clone(),
-                app.redraw_trigger.clone(),
-            )
-        })
-        .await;
-    overlay_node.link(node);
+    // Outbound slot rows
+    for idx in 0..3 {
+        build_outbound(app, &overlay_node, atom, &window_scale, i18n_fish, idx).await;
+    }
 
     menu::make(app, chat_layer.clone(), i18n_fish, app_db.clone(), &kv_db, emoji_meshes.clone())
         .await;

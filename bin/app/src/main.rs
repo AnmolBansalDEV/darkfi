@@ -57,7 +57,7 @@ mod ui;
 mod util;
 
 use crate::{
-    app::{App, AppPtr},
+    app::{schema::outbound_slot, App, AppPtr},
     db::{AppDb, AppDbPtr},
     gfx::EpochIndex,
     prop::{Property, PropertyPermission, PropertySubType, PropertyType},
@@ -792,11 +792,29 @@ pub fn create_darkirc(name: &str) -> SceneNode {
         PropertySubType::Null,
         PropertyPermission::default(),
     );
-    prop.set_ui_text("Outbound Peers", "Connected outbound peers");
+    prop.set_ui_text("Outbound Peers", "Outbound connection slot urls");
     #[cfg(feature = "enable-plugin-darkirc")]
     prop.set_array_len(plugin::darkirc::P2P_OUTBOUND_ACTIVE);
     prop.allow_null_values();
     prop.set_defaults_null().unwrap();
+    node.add_property(prop).unwrap();
+
+    let mut prop = Property::new(
+        "outbound_slot_states",
+        PropertyType::Uint32,
+        PropertySubType::Null,
+        PropertyPermission::default(),
+    );
+    prop.set_ui_text("Outbound Slot States", "Connection state of each outbound slot");
+    #[cfg(feature = "enable-plugin-darkirc")]
+    {
+        prop.set_array_len(plugin::darkirc::P2P_OUTBOUND_ACTIVE);
+        prop.set_defaults_u32(vec![
+            outbound_slot::STATE_SLEEPING;
+            plugin::darkirc::P2P_OUTBOUND_ACTIVE
+        ])
+        .unwrap();
+    }
     node.add_property(prop).unwrap();
 
     node.add_signal(

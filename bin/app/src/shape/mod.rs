@@ -96,6 +96,9 @@ pub use settings::create_settings;
 mod circle;
 pub use circle::create_circle;
 
+mod ring;
+pub use ring::create_ring;
+
 mod logo;
 pub use logo::create_logo;
 
