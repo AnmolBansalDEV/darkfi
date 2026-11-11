@@ -769,31 +769,6 @@ pub async fn make(
             let receive_layer =
                 sg_root.lookup_node("/window/content/wallet/receive_layer").unwrap();
             receive_layer.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
-
-            // Get the default address from drk plugin and update the UI
-            if let Some(drk_node) = sg_root.lookup_node("/plugin/drk") {
-                if let Ok(Some(response_data)) =
-                    drk_node.call_method("get_default_address", vec![]).await
-                {
-                    let mut cur = std::io::Cursor::new(response_data);
-                    if let Ok(address) = String::decode(&mut cur) {
-                        d!("Got default address from drk: {address}");
-                        if let Some(receive_address_node) =
-                            receive_layer.lookup_node("/receive_address")
-                        {
-                            receive_address_node
-                                .set_property_str(atom, Role::App, "text", address)
-                                .unwrap();
-                        }
-                    } else {
-                        e!("Failed to decode default address response");
-                    }
-                } else {
-                    e!("Failed to call get_default_address method");
-                }
-            } else {
-                e!("Failed to lookup drk plugin node");
-            }
         }
     });
     app.tasks.lock().push(listen_click);

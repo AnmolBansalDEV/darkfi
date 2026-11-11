@@ -495,6 +495,28 @@ async fn load_plugins(
             .await;
 
         let Pimpl::Drk(drk_impl) = drk.pimpl() else { panic!("drk pimpl") };
+
+        let (slot, recv) = Slot::new("default_address");
+        let _ = drk.register("default_address", slot);
+        let sg_root2 = sg_root.clone();
+        let redraw2 = redraw.clone();
+        let listen_default_address = ex.spawn(async move {
+            while let Ok(data) = recv.recv().await {
+                let mut cur = Cursor::new(data);
+                let Ok(address) = String::decode(&mut cur) else {
+                    error!(target: "app", "Failed to decode default address signal");
+                    continue
+                };
+                i!("Default address: {address}");
+
+                let receive_address_node = sg_root2
+                    .lookup_node("/window/content/wallet/receive_layer/receive_address")
+                    .unwrap();
+                let atom = &mut redraw2.make_guard(gfxtag!("drk default address"));
+                receive_address_node.set_property_str(atom, Role::App, "text", address).unwrap();
+            }
+        });
+
         drk_impl.clone().start().await;
 
         let (slot, recvr) = Slot::new("connect");
@@ -755,6 +777,7 @@ async fn load_plugins(
         listeners.push(listen_tx);
         listeners.push(listen_tx_built);
         listeners.push(listen_tx_built_error);
+        listeners.push(listen_default_address);
     }
 
     i!("Plugins loaded");
@@ -892,10 +915,10 @@ pub fn create_drk(name: &str) -> SceneNode {
     )
     .unwrap();
 
-    node.add_method(
-        "get_default_address",
-        vec![],
-        Some(vec![("address", "Default address", CallArgType::Str)]),
+    node.add_signal(
+        "default_address",
+        "Wallet default address",
+        vec![("address", "Default address", CallArgType::Str)],
     )
     .unwrap();
 

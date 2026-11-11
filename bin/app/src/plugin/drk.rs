@@ -1074,50 +1074,6 @@ impl DrkPlugin {
         }
     }
 
-    async fn process_get_default_address(me: &Weak<Self>, sub: &MethodCallSub) -> bool {
-        let Ok(method_call) = sub.receive().await else {
-            d!("get_default_address method closed");
-            return false
-        };
-
-        t!("method called: get_default_address()");
-
-        let Some(self_) = me.upgrade() else {
-            e!("drk plugin destroyed before get_default_address task was stopped!");
-            if let Some(send_res) = method_call.send_res {
-                let _ = send_res.send(vec![]).await;
-            }
-            return false
-        };
-
-        let address = match self_.get_default_address().await {
-            Ok(addr) => addr,
-            Err(e) => {
-                e!("Failed to get default address: {e}");
-                if let Some(send_res) = method_call.send_res {
-                    let _ = send_res.send(vec![]).await;
-                }
-                return true
-            }
-        };
-
-        i!("Got default address: {address}");
-
-        if let Some(send_res) = method_call.send_res {
-            let mut cur = Cursor::new(vec![]);
-            if address.encode(&mut cur).is_ok() {
-                let _ = send_res.send(cur.into_inner()).await;
-            } else {
-                e!("Failed to encode default address");
-                let _ = send_res.send(vec![]).await;
-            }
-        } else {
-            e!("No send_res channel available");
-        }
-
-        true
-    }
-
     async fn process_get_balances(me: &Weak<Self>, sub: &MethodCallSub) -> bool {
         let Ok(method_call) = sub.receive().await else {
             d!("get_balances method closed");
@@ -1370,11 +1326,16 @@ impl DrkPlugin {
     pub async fn start(self: Arc<Self>) {
         let node_ref = self.node.upgrade().unwrap();
 
-        let me2 = Arc::downgrade(&self);
-        let method_sub = node_ref.subscribe_method_call("get_default_address").unwrap();
-        let get_address_task = self.ex.spawn(async move {
-            while Self::process_get_default_address(&me2, &method_sub).await {}
-        });
+        // Push the default address to the UI
+        match self.get_default_address().await {
+            Ok(address) => {
+                i!("Default address: {address}");
+                let _ = node_ref.trigger("default_address", serialize(&address)).await;
+            }
+            Err(e) => {
+                e!("Failed to get default address: {e}");
+            }
+        }
 
         let me2 = Arc::downgrade(&self);
         let method_sub_balances = node_ref.subscribe_method_call("get_balances").unwrap();
@@ -1400,13 +1361,7 @@ impl DrkPlugin {
             while Self::process_broadcast_tx(&me2, &method_sub_broadcast_tx).await {}
         });
 
-        let tasks = vec![
-            get_address_task,
-            get_balances_task,
-            get_tx_status_task,
-            build_tx_task,
-            broadcast_tx_task,
-        ];
+        let tasks = vec![get_balances_task, get_tx_status_task, build_tx_task, broadcast_tx_task];
 
         let me2 = Arc::downgrade(&self);
         let subscribe_task = self.ex.spawn(async move {
