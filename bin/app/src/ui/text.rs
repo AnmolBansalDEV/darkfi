@@ -220,7 +220,11 @@ impl Text {
         });
 
         // Height output for parents that depend on it.
-        self.height.set(atom, layout.height());
+        let height = layout.height();
+        if self.height.get() != height {
+            self.height.set(atom, height);
+            self.redraw.trigger();
+        }
 
         if self.debug.get() {
             let rect = self.rect.get().with_zero_pos();
