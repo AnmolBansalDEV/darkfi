@@ -542,8 +542,18 @@ pub async fn make(
             let main_menu_layer = sg_root.lookup_node("/window/content/main_menu_layer").unwrap();
             let main_menu_is_visible =
                 PropertyBool::wrap(&main_menu_layer, Role::App, "is_visible", 0).unwrap();
+
+            let dismiss_btn = sg_root
+                .lookup_node("/window/content/wallet/main_menu_dismiss_btn")
+                .unwrap();
+            let dismiss_is_active =
+                PropertyBool::wrap(&dismiss_btn, Role::App, "is_active", 0).unwrap();
+
             let atom = &mut redraw.make_guard(gfxtag!("main menu toggle"));
-            main_menu_is_visible.set(atom, !main_menu_is_visible.get());
+
+            let next_visible = !main_menu_is_visible.get();
+            main_menu_is_visible.set(atom, next_visible);
+            dismiss_is_active.set(atom, next_visible);
         }
     });
     app.tasks.lock().push(listen_click);
@@ -552,6 +562,50 @@ pub async fn make(
         node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     wallet_layer.link(node.clone());
     let main_menu_btn_is_active = PropertyBool::wrap(&node, Role::App, "is_active", 0).unwrap();
+
+    // Catch taps outside the shared main-menu overlay.
+    // The logo button has higher priority and remains accessible.
+    let node = create_button("main_menu_dismiss_btn");
+    node.set_property_bool(atom, Role::App, "is_active", false).unwrap();
+    node.set_property_u32(atom, Role::App, "z_index", 0).unwrap();
+    node.set_property_u32(atom, Role::App, "priority", 2).unwrap();
+
+    let prop = node.get_property("rect").unwrap();
+    prop.set_default_f32(0, 0.).unwrap();
+    prop.set_default_f32(1, 0.).unwrap();
+    prop.set_default_expr(2, expr::load_var("w")).unwrap();
+    prop.set_default_expr(3, expr::load_var("h")).unwrap();
+
+    let (dismiss_slot, dismiss_recvr) = Slot::new("wallet_main_menu_dismiss");
+    node.register("click", dismiss_slot).unwrap();
+
+    let sg_root_dismiss = app.sg_root.clone();
+    let redraw_dismiss = app.redraw_trigger.clone();
+
+    let listen_dismiss = app.ex.spawn(async move {
+        while dismiss_recvr.recv().await.is_ok() {
+            let atom = &mut redraw_dismiss.make_guard(gfxtag!("main menu outside click"));
+
+            // Close the shared main menu.
+            sg_root_dismiss
+                .lookup_node("/window/content/main_menu_layer")
+                .unwrap()
+                .set_property_bool(atom, Role::App, "is_visible", false)
+                .unwrap();
+
+            // Deactivate this wallet-side catcher.
+            sg_root_dismiss
+                .lookup_node("/window/content/wallet/main_menu_dismiss_btn")
+                .unwrap()
+                .set_property_bool(atom, Role::App, "is_active", false)
+                .unwrap();
+        }
+    });
+    app.tasks.lock().push(listen_dismiss);
+    let node = node
+        .setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
+        .await;
+    wallet_layer.link(node);
 
     // Show the back button whenever the main wallet screen is hidden,
     // and the main menu button whenever it is shown

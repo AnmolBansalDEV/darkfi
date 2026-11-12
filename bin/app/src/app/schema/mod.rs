@@ -427,21 +427,22 @@ pub async fn make(
         .await;
     content.link(main_menu_layer.clone());
 
-    // Input capture: a button covering the entire layer at the lowest
-    // priority. Interactive menu widgets above it swallow input first;
-    // anything else lands here so it cannot fall through the overlay to
-    // the screens behind it.
+    // Capture taps inside the menu overlay so they cannot reach
+    // the underlying screens.
     let node = create_button("input_capture_btn");
     node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 0).unwrap();
     node.set_property_u32(atom, Role::App, "priority", 0).unwrap();
+
     let prop = node.get_property("rect").unwrap();
     prop.set_default_f32(0, 0.).unwrap();
     prop.set_default_f32(1, 0.).unwrap();
     prop.set_default_expr(2, expr::load_var("w")).unwrap();
     prop.set_default_expr(3, expr::load_var("h")).unwrap();
-    let node =
-        node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
+
+    let node = node
+        .setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
+        .await;
     main_menu_layer.link(node);
 
     // Menu box: starts below the title bar, fills half the screen width
@@ -711,6 +712,19 @@ pub async fn make(
             let atom = &mut redraw.make_guard(gfxtag!("about"));
             let main_menu_layer = sg_root.lookup_node("/window/content/main_menu_layer").unwrap();
             main_menu_layer.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
+
+            // Deactivate both logo-side dismissal catchers.
+            sg_root
+                .lookup_node("/window/content/chat/menu_layer/main_menu_dismiss_btn")
+                .unwrap()
+                .set_property_bool(atom, Role::App, "is_active", false)
+                .unwrap();
+            sg_root
+                .lookup_node("/window/content/wallet/main_menu_dismiss_btn")
+                .unwrap()
+                .set_property_bool(atom, Role::App, "is_active", false)
+                .unwrap();
+
             let about_layer = sg_root.lookup_node("/window/content/about_layer").unwrap();
             about_layer.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
         }
@@ -1009,11 +1023,33 @@ pub async fn make(
     prop.set_default_f32(3, 1000.).unwrap();
     netlayer_node.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
     netlayer_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
-    netlayer_node.set_property_u32(atom, Role::App, "priority", 1).unwrap();
+    // Input priority: below the connectivity menu, above outside-click dismissal.
+    netlayer_node.set_property_u32(atom, Role::App, "priority", 3).unwrap();
     let netlayer_node = netlayer_node
         .setup(|me| Layer::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
     chat_layer.link(netlayer_node.clone());
+
+    // Full-screen outside-click catcher. Its input priority is below the
+    // connectivity controls but above the chat content, preventing clicks
+    // outside the menu from reaching the channel underneath.
+    let dismiss_layer = create_layer("netstatus_dismiss_layer");
+    let prop = dismiss_layer.get_property("rect").unwrap();
+
+    prop.set_default_f32(0, 0.).unwrap();
+    prop.set_default_f32(1, 0.).unwrap();
+    prop.set_default_expr(2, expr::load_var("w")).unwrap();
+    prop.set_default_expr(3, expr::load_var("h")).unwrap();
+
+    dismiss_layer.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
+    dismiss_layer.set_property_u32(atom, Role::App, "z_index", 0).unwrap();
+    dismiss_layer.set_property_u32(atom, Role::App, "priority", 2).unwrap();
+
+    let dismiss_layer = dismiss_layer
+        .setup(|me| Layer::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
+        .await;
+
+    chat_layer.link(dismiss_layer.clone());
 
     let node = create_vector_art("net0");
     let prop = node.get_property("rect").unwrap();
@@ -1138,6 +1174,13 @@ pub async fn make(
             let atom = &mut redraw.make_guard(gfxtag!("netstatus overlay toggle"));
             overlay.set_property_bool(atom, Role::App, "is_visible", !is_visible).unwrap();
 
+            let dismiss_layer =
+                sg_root.lookup_node("/window/content/chat/netstatus_dismiss_layer").unwrap();
+
+            dismiss_layer
+                .set_property_bool(atom, Role::App, "is_visible", !is_visible)
+                .unwrap();
+
             if !is_visible {
                 // Sync with current settings
                 let setting_node = sg_root.lookup_node("/setting").unwrap();
@@ -1207,6 +1250,35 @@ pub async fn make(
         node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     netlayer_node.link(reconnect_btn.clone());
 
+    // Route outside taps through the existing reconnect handler so overlay
+    // visibility and connection-info listener cleanup remain centralized.
+    let node = create_button("netstatus_dismiss_btn");
+    node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
+
+    let prop = node.get_property("rect").unwrap();
+    prop.set_default_f32(0, 0.).unwrap();
+    prop.set_default_f32(1, 0.).unwrap();
+    prop.set_default_expr(2, expr::load_var("w")).unwrap();
+    prop.set_default_expr(3, expr::load_var("h")).unwrap();
+
+    let (slot, recvr) = Slot::new("netstatus_dismiss");
+    node.register("click", slot).unwrap();
+
+    let reconnect_btn_clone = reconnect_btn.clone();
+    let listen_dismiss = ex.spawn(async move {
+        while let Ok(_) = recvr.recv().await {
+            reconnect_btn_clone.trigger("click", vec![]).await.unwrap();
+        }
+    });
+
+    dismiss_layer.push_task(listen_dismiss);
+
+    let node = node
+        .setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
+        .await;
+
+    dismiss_layer.link(node);
+
     // Overlay layer toggled by the netstatus logo. Sits on top of everything
     // except the header strip, so the logo stays visible and clickable.
     let overlay_node = create_layer("netstatus_overlay");
@@ -1220,11 +1292,30 @@ pub async fn make(
     prop.set_default_f32(3, NETSTAT_OVERLAY_HEIGHT).unwrap();
     overlay_node.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
     overlay_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
-    overlay_node.set_property_u32(atom, Role::App, "priority", 2).unwrap();
+    // Highest input priority among the connectivity-related layers.
+    overlay_node.set_property_u32(atom, Role::App, "priority", 4).unwrap();
     let overlay_node = overlay_node
         .setup(|me| Layer::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
     chat_layer.link(overlay_node.clone());
+
+    // Input capture: swallow clicks on empty space inside the connectivity
+    // overlay so they cannot reach the full-screen outside-click dismiss layer.
+    // Interactive menu buttons have higher priority and are handled first.
+    let node = create_button("netstatus_menu_capture");
+    node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
+    node.set_property_u32(atom, Role::App, "priority", 0).unwrap();
+
+    let prop = node.get_property("rect").unwrap();
+    prop.set_default_f32(0, 0.).unwrap();
+    prop.set_default_f32(1, 0.).unwrap();
+    prop.set_default_expr(2, expr::load_var("w")).unwrap();
+    prop.set_default_expr(3, expr::load_var("h")).unwrap();
+
+    let node =
+        node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
+
+    overlay_node.link(node);
 
     // Back shortcut: when the overlay is shown, pressing back just hides it
     // instead of navigating back. The overlay layer has a higher priority
@@ -1370,6 +1461,7 @@ pub async fn make(
     // Create the p2p toggle button
     let node = create_button("p2p_toggle_btn");
     node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
+    node.set_property_u32(atom, Role::App, "priority", 1).unwrap();
     let prop = node.get_property("rect").unwrap();
     let code = cc.compile("w - NETSTAT_OVERLAY_TOGGLE_NEG_X").unwrap();
     prop.set_default_expr(0, code).unwrap();
@@ -1511,6 +1603,7 @@ pub async fn make(
     for (idx, opt) in transport_opts.iter().enumerate() {
         let node = create_button(&format!("transport_btn_{opt}"));
         node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
+        node.set_property_u32(atom, Role::App, "priority", 1).unwrap();
         let prop = node.get_property("rect").unwrap();
         let code = cc
             .compile(&format!(
