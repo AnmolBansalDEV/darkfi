@@ -369,9 +369,8 @@ pub async fn make(
         }
     });
     app.tasks.lock().push(listen_dismiss);
-    let node = node
-        .setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
-        .await;
+    let node =
+        node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     layer_node.link(node);
 
     // Main button layer: the right-edge button column. Tall enough to

@@ -440,9 +440,8 @@ pub async fn make(
     prop.set_default_expr(2, expr::load_var("w")).unwrap();
     prop.set_default_expr(3, expr::load_var("h")).unwrap();
 
-    let node = node
-        .setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
-        .await;
+    let node =
+        node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     main_menu_layer.link(node);
 
     // Menu box: starts below the title bar, fills half the screen width
@@ -1177,9 +1176,7 @@ pub async fn make(
             let dismiss_layer =
                 sg_root.lookup_node("/window/content/chat/netstatus_dismiss_layer").unwrap();
 
-            dismiss_layer
-                .set_property_bool(atom, Role::App, "is_visible", !is_visible)
-                .unwrap();
+            dismiss_layer.set_property_bool(atom, Role::App, "is_visible", !is_visible).unwrap();
 
             if !is_visible {
                 // Sync with current settings
@@ -1273,9 +1270,8 @@ pub async fn make(
 
     dismiss_layer.push_task(listen_dismiss);
 
-    let node = node
-        .setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
-        .await;
+    let node =
+        node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
 
     dismiss_layer.link(node);
 

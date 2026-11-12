@@ -543,9 +543,8 @@ pub async fn make(
             let main_menu_is_visible =
                 PropertyBool::wrap(&main_menu_layer, Role::App, "is_visible", 0).unwrap();
 
-            let dismiss_btn = sg_root
-                .lookup_node("/window/content/wallet/main_menu_dismiss_btn")
-                .unwrap();
+            let dismiss_btn =
+                sg_root.lookup_node("/window/content/wallet/main_menu_dismiss_btn").unwrap();
             let dismiss_is_active =
                 PropertyBool::wrap(&dismiss_btn, Role::App, "is_active", 0).unwrap();
 
@@ -602,9 +601,8 @@ pub async fn make(
         }
     });
     app.tasks.lock().push(listen_dismiss);
-    let node = node
-        .setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
-        .await;
+    let node =
+        node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     wallet_layer.link(node);
 
     // Show the back button whenever the main wallet screen is hidden,
