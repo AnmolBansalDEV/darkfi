@@ -74,7 +74,7 @@ use crate::{
 const P2P_RETRY_TIME: u64 = 20;
 const COOLOFF_SLEEP_TIME: u64 = 20;
 const COOLOFF_SYNC_ATTEMPTS: usize = 6;
-const SYNC_MIN_PEERS: usize = 2;
+const SYNC_MIN_PEERS: usize = 1;
 
 /// Event graph rotation: `max_dags` hourly slots (`hours_rotation: 1`).
 const DAGS_COUNT: u64 = 24;
