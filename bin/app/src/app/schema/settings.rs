@@ -19,8 +19,8 @@
 use crate::{
     app::{
         node::{
-            create_button, create_dropdown, create_layer, create_singleline_edit, create_slider,
-            create_text, create_vector_art,
+            create_button, create_dropdown, create_layer, create_shortcut, create_singleline_edit,
+            create_slider, create_text, create_vector_art,
         },
         schema::menu::edit_switch::edit_switch,
         App,
@@ -35,8 +35,8 @@ use crate::{
     shape,
     theme::wire_color,
     ui::{
-        BaseEdit, BaseEditType, Button, Dropdown, Layer, ShapeVertex, Slider, Text, VectorArt,
-        VectorShape,
+        BaseEdit, BaseEditType, Button, Dropdown, Layer, ShapeVertex, Shortcut, Slider, Text,
+        VectorArt, VectorShape,
     },
     util::i18n::I18nBabelFish,
 };
@@ -230,6 +230,7 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
     // wheel events meant for the screens behind.
     layer_node.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
     layer_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
+    layer_node.set_property_u32(atom, Role::App, "priority", 2).unwrap();
     let layer_node = layer_node
         .setup(|me| Layer::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;
@@ -284,6 +285,31 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
     let node =
         node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     layer_node.link(node.clone());
+
+    // Back shortcut: reuse the existing Settings back action.
+    let node = create_shortcut("settings_back_shortcut");
+
+    #[cfg(target_os = "android")]
+    node.set_property_str(atom, Role::App, "key", "back").unwrap();
+    #[cfg(target_os = "macos")]
+    node.set_property_str(atom, Role::App, "key", "logo+left").unwrap();
+    #[cfg(all(not(target_os = "android"), not(target_os = "macos")))]
+    node.set_property_str(atom, Role::App, "key", "alt+left").unwrap();
+
+    node.set_property_u32(atom, Role::App, "priority", 10).unwrap();
+
+    let (slot, recvr) = Slot::new("settings_back_pressed");
+    node.register("shortcut", slot).unwrap();
+
+    let goback_shortcut = goback.clone();
+    let listen_back = app.ex.spawn(async move {
+        while recvr.recv().await.is_ok() {
+            goback_shortcut();
+        }
+    });
+    layer_node.push_task(listen_back);
+    let node = node.setup(|me| Shortcut::new(me)).await;
+    layer_node.link(node);
 
     // Label: "SETTINGS" title
     let node = create_text("settings_label_fontsize");

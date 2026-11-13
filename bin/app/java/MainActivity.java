@@ -181,6 +181,40 @@ public void openUrl(String url) {
     }
 }
 
+// Forward Android's system Back key into Miniquad's normal keyboard
+// event path so DarkFi's existing shortcut dispatcher can handle it.
+@Override
+public boolean dispatchKeyEvent(KeyEvent event) {
+    if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+        switch (event.getAction()) {
+            case KeyEvent.ACTION_DOWN:
+                if (event.getRepeatCount() == 0) {
+                    QuadNative.surfaceOnKeyDown(event.getKeyCode());
+                }
+                return true;
+
+            case KeyEvent.ACTION_UP:
+                QuadNative.surfaceOnKeyUp(event.getKeyCode());
+                return true;
+
+            default:
+                return true;
+        }
+    }
+
+    return super.dispatchKeyEvent(event);
+}
+
+// Move the Activity to the background without finishing it.
+public void moveToBackground() {
+    runOnUiThread(new Runnable() {
+        @Override
+        public void run() {
+            moveTaskToBack(true);
+        }
+    });
+}
+
 public void exitApp() {
     Log.d("darkfi", "exitApp: stopping service and finishing");
     Intent serviceIntent = new Intent(this, ForegroundService.class);

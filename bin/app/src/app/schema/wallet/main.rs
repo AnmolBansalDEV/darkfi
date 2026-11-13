@@ -21,8 +21,8 @@ use darkfi_serial::{Decodable, Encodable};
 use crate::{
     app::{
         node::{
-            create_button, create_chatview, create_layer, create_text, create_tokentable,
-            create_vector_art,
+            create_button, create_chatview, create_layer, create_shortcut, create_text,
+            create_tokentable, create_vector_art,
         },
         App,
     },
@@ -35,7 +35,7 @@ use crate::{
     theme::{wire_color, wire_shape},
     ui::{
         chatview::{MessageId, FEED_CHANNEL},
-        Button, ChatView, Layer, Text, TokenTable, VectorArt, VectorShape,
+        Button, ChatView, Layer, Shortcut, Text, TokenTable, VectorArt, VectorShape,
     },
     util::i18n::I18nBabelFish,
 };
@@ -373,6 +373,32 @@ pub async fn make(
         });
         app.tasks.lock().push(listen);
     }
+
+    // Back shortcut: collapse the expanded global feed.
+    // Reuse the existing hide-feed button handler.
+    let node = create_shortcut("feed_back_shortcut");
+
+    #[cfg(target_os = "android")]
+    node.set_property_str(atom, Role::App, "key", "back").unwrap();
+    #[cfg(target_os = "macos")]
+    node.set_property_str(atom, Role::App, "key", "logo+left").unwrap();
+    #[cfg(all(not(target_os = "android"), not(target_os = "macos")))]
+    node.set_property_str(atom, Role::App, "key", "alt+left").unwrap();
+
+    node.set_property_u32(atom, Role::App, "priority", 10).unwrap();
+
+    let (slot, recvr) = Slot::new("feed_back_pressed");
+    node.register("shortcut", slot).unwrap();
+
+    let hide_feed_btn_back = hide_feed_btn.clone();
+    let listen_back = app.ex.spawn(async move {
+        while recvr.recv().await.is_ok() {
+            hide_feed_btn_back.trigger("click", vec![]).await.unwrap();
+        }
+    });
+    feed_layer.push_task(listen_back);
+    let node = node.setup(|me| Shortcut::new(me)).await;
+    feed_layer.link(node);
 
     // Back arrow
     let node = create_vector_art("wallet_back_btn_bg");

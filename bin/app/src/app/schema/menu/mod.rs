@@ -26,7 +26,10 @@ use ui_consts::*;
 use super::{append_joined_channel, read_joined_channels, write_joined_channels};
 use crate::{
     app::{
-        node::{create_button, create_layer, create_menu, create_text, create_vector_art},
+        node::{
+            create_button, create_layer, create_menu, create_shortcut, create_text,
+            create_vector_art,
+        },
         App,
     },
     db::AppDbPtr,
@@ -41,8 +44,8 @@ use crate::{
     sfx, shape,
     theme::wire_color,
     ui::{
-        emoji_picker::EmojiMeshesPtr, Button, Layer, Menu, RedrawTrigger, ShapeVertex, Text,
-        VectorArt, VectorShape,
+        emoji_picker::EmojiMeshesPtr, Button, Layer, Menu, RedrawTrigger, ShapeVertex, Shortcut,
+        Text, VectorArt, VectorShape,
     },
     util::i18n::I18nBabelFish,
 };
@@ -682,8 +685,35 @@ pub async fn setup_wallet_button(app: &App, chat_layer: SceneNodePtr, i18n_fish:
     let renderer = app.renderer.clone();
     let redraw = app.redraw_trigger.clone();
 
-    let node = node.setup(|me| Button::new(me, renderer, redraw)).await;
-    mainbtn_layer.link(node);
+    let wallet_btn = node.setup(|me| Button::new(me, renderer, redraw)).await;
+    mainbtn_layer.link(wallet_btn.clone());
+
+    // Back from the Channels / DMs list returns to the Wallet dashboard.
+    let menu_layer = chat_layer.lookup_node("/menu_layer").unwrap();
+    let node = create_shortcut("menu_list_back_shortcut");
+
+    #[cfg(target_os = "android")]
+    node.set_property_str(atom, Role::App, "key", "back").unwrap();
+    #[cfg(target_os = "macos")]
+    node.set_property_str(atom, Role::App, "key", "logo+left").unwrap();
+    #[cfg(all(not(target_os = "android"), not(target_os = "macos")))]
+    node.set_property_str(atom, Role::App, "key", "alt+left").unwrap();
+
+    node.set_property_u32(atom, Role::App, "priority", 10).unwrap();
+
+    let (slot, recvr) = Slot::new("menu_list_back_pressed");
+    node.register("shortcut", slot).unwrap();
+
+    let wallet_btn_back = wallet_btn.clone();
+    let listen_back = app.ex.spawn(async move {
+        while recvr.recv().await.is_ok() {
+            wallet_btn_back.trigger("click", vec![]).await.unwrap();
+        }
+    });
+
+    menu_layer.push_task(listen_back);
+    let node = node.setup(|me| Shortcut::new(me)).await;
+    menu_layer.link(node);
 }
 
 pub async fn setup_settings_button(app: &App, chat_layer: SceneNodePtr) {

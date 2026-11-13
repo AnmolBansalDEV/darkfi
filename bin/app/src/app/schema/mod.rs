@@ -591,6 +591,52 @@ pub async fn make(
         node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     main_menu_layer.link(node);
 
+    // Back shortcut: close the main menu.
+    let node = create_shortcut("main_menu_back_shortcut");
+
+    #[cfg(target_os = "android")]
+    node.set_property_str(atom, Role::App, "key", "back").unwrap();
+    #[cfg(target_os = "macos")]
+    node.set_property_str(atom, Role::App, "key", "logo+left").unwrap();
+    #[cfg(all(not(target_os = "android"), not(target_os = "macos")))]
+    node.set_property_str(atom, Role::App, "key", "alt+left").unwrap();
+
+    node.set_property_u32(atom, Role::App, "priority", 10).unwrap();
+
+    let (slot, recvr) = Slot::new("main_menu_back_pressed");
+    node.register("shortcut", slot).unwrap();
+
+    let sg_root_back = app.sg_root.clone();
+    let redraw_back = app.redraw_trigger.clone();
+    let listen_back = app.ex.spawn(async move {
+        while recvr.recv().await.is_ok() {
+            let atom = &mut redraw_back.make_guard(gfxtag!("main menu back"));
+
+            sg_root_back
+                .lookup_node("/window/content/main_menu_layer")
+                .unwrap()
+                .set_property_bool(atom, Role::App, "is_visible", false)
+                .unwrap();
+
+            // Deactivate both screen-specific outside-click catchers.
+            sg_root_back
+                .lookup_node("/window/content/chat/menu_layer/main_menu_dismiss_btn")
+                .unwrap()
+                .set_property_bool(atom, Role::App, "is_active", false)
+                .unwrap();
+
+            sg_root_back
+                .lookup_node("/window/content/wallet/main_menu_dismiss_btn")
+                .unwrap()
+                .set_property_bool(atom, Role::App, "is_active", false)
+                .unwrap();
+        }
+    });
+    main_menu_layer.push_task(listen_back);
+
+    let node = node.setup(|me| Shortcut::new(me)).await;
+    main_menu_layer.link(node);
+
     // Menu box: starts below the title bar, fills half the screen width
     // and the total screen height. Blue placeholder fill.
     let node = create_vector_art("menu_box");
@@ -1010,6 +1056,29 @@ pub async fn make(
         .await;
     content.link(about_layer.clone());
 
+    // Final Android Back fallback.
+    // Visible overlays and screen layers get first opportunity to handle Back.
+    #[cfg(target_os = "android")]
+    {
+        let node = create_shortcut("root_back_shortcut");
+        node.set_property_str(atom, Role::App, "key", "back").unwrap();
+        node.set_property_u32(atom, Role::App, "priority", 0).unwrap();
+
+        let (slot, recvr) = Slot::new("root_back_pressed");
+        node.register("shortcut", slot).unwrap();
+
+        let listen_back = app.ex.spawn(async move {
+            while recvr.recv().await.is_ok() {
+                crate::android::move_to_background();
+            }
+        });
+
+        content.push_task(listen_back);
+
+        let node = node.setup(|me| Shortcut::new(me)).await;
+        content.link(node);
+    }
+
     let node = create_button("about_capture_btn");
     node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 0).unwrap();
@@ -1036,6 +1105,35 @@ pub async fn make(
 
     let node =
         node.setup(|me| Button::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
+    about_layer.link(node);
+
+    // Back shortcut: close the About overlay.
+    let node = create_shortcut("about_back_shortcut");
+
+    #[cfg(target_os = "android")]
+    node.set_property_str(atom, Role::App, "key", "back").unwrap();
+    #[cfg(target_os = "macos")]
+    node.set_property_str(atom, Role::App, "key", "logo+left").unwrap();
+    #[cfg(all(not(target_os = "android"), not(target_os = "macos")))]
+    node.set_property_str(atom, Role::App, "key", "alt+left").unwrap();
+
+    node.set_property_u32(atom, Role::App, "priority", 10).unwrap();
+
+    let (slot, recvr) = Slot::new("about_back_pressed");
+    node.register("shortcut", slot).unwrap();
+
+    let about_layer_back = about_layer.clone();
+    let redraw_back = app.redraw_trigger.clone();
+
+    let listen_back = app.ex.spawn(async move {
+        while recvr.recv().await.is_ok() {
+            let atom = &mut redraw_back.make_guard(gfxtag!("about back"));
+            about_layer_back.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
+        }
+    });
+    about_layer.push_task(listen_back);
+
+    let node = node.setup(|me| Shortcut::new(me)).await;
     about_layer.link(node);
 
     let node = create_vector_art("about_box");
@@ -1153,6 +1251,7 @@ pub async fn make(
     prop.set_default_expr(3, expr::load_var("h")).unwrap();
     chat_layer.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
     chat_layer.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
+    chat_layer.set_property_u32(atom, Role::App, "priority", 1).unwrap();
     let chat_layer = chat_layer
         .setup(|me| Layer::new(me, app.renderer.clone(), app.redraw_trigger.clone()))
         .await;

@@ -116,3 +116,12 @@ pub fn exit_app() {
         ndk_utils::call_void_method!(env, android::ACTIVITY, "exitApp", "()V");
     }
 }
+
+/// Move the Android Activity to the background without finishing it.
+/// The foreground service remains untouched.
+pub fn move_to_background() {
+    unsafe {
+        let env = get_jni_env();
+        ndk_utils::call_void_method!(env, android::ACTIVITY, "moveToBackground", "()V");
+    }
+}
