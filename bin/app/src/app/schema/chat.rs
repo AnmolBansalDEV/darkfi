@@ -329,6 +329,16 @@ pub async fn make(
             editz_node.call_method("unfocus", vec![]).await.unwrap();
         }
 
+        // Reset the emoji panel when leaving chat.
+        let emoji_btn = layer_node2.lookup_node("/content/emoji_btn_bg").unwrap();
+        emoji_btn.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
+
+        let emoji_close_btn = layer_node2.lookup_node("/content/emoji_close_btn_bg").unwrap();
+        emoji_close_btn.set_property_bool(atom, Role::App, "is_visible", false).unwrap();
+
+        let emoji_picker = layer_node2.lookup_node("/emoji_picker").unwrap();
+        emoji_picker.set_property_f32(atom, Role::App, "dynamic_h", 0.).unwrap();
+
         let menu_node = sg_root2.lookup_node("/window/content/chat/menu_layer").unwrap();
         menu_node.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
 
