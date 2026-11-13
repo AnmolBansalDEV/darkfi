@@ -28,7 +28,7 @@ use crate::{
     },
     expr,
     gfx::{gfxtag, Point},
-    mesh::{rgba, COLOR_CYAN, COLOR_MINT, COLOR_TEAL},
+    mesh::{rgba, COLOR_CYAN, COLOR_MINT},
     prop::{PropertyAtomicGuard, PropertyBool, PropertyFloat32, Role},
     scene::{Pimpl, SceneNodePtr, Slot},
     shape, text,
@@ -112,11 +112,7 @@ pub async fn make(
     let feed_layer_is_visible =
         PropertyBool::wrap(&feed_layer, Role::App, "is_visible", 0).unwrap();
 
-    // Feed layer background: covers the entire layer, header band
-    // included — everything background-ish renders in this one shape.
-    // Minimal (dark) default: slightly lighter than the dark baseline
-    // with a one-shade-lighter header band; the active theme may
-    // restyle it (scifi gradient/darkens it, light lightens it).
+    // Feed layer background
     let node = create_vector_art("bg");
     let prop = node.get_property("rect").unwrap();
     prop.set_default_f32(0, 0.).unwrap();
@@ -124,22 +120,7 @@ pub async fn make(
     prop.set_default_expr(2, expr::load_var("w")).unwrap();
     prop.set_default_expr(3, expr::load_var("h")).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 0).unwrap();
-    let mut shape = VectorShape::new();
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::load_var("h"),
-        [0.24, 0.24, 0.24, 1.],
-    );
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::const_f32(FEED_HEADER_HEIGHT),
-        [0.28, 0.28, 0.28, 1.],
-    );
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    wire_shape(&node, "shape", &theme, "wallet.feed_bg_shape").unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     feed_layer.link(node);
@@ -326,8 +307,7 @@ pub async fn make(
     let feed_rolled_layer_is_visible =
         PropertyBool::wrap(&feed_rolled_layer, Role::App, "is_visible", 0).unwrap();
 
-    // Rolled strip background: the whole strip is header, so its bg is
-    // the header-band shade. One shape, restyled by the theme.
+    // Rolled strip background
     let node = create_vector_art("bg");
     let prop = node.get_property("rect").unwrap();
     prop.set_default_f32(0, 0.).unwrap();
@@ -335,15 +315,7 @@ pub async fn make(
     prop.set_default_expr(2, expr::load_var("w")).unwrap();
     prop.set_default_expr(3, expr::load_var("h")).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 0).unwrap();
-    let mut shape = VectorShape::new();
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::load_var("h"),
-        [0.28, 0.28, 0.28, 1.],
-    );
-    node.set_property_shape(atom, Role::App, "shape", shape).unwrap();
+    wire_shape(&node, "shape", &theme, "wallet.feed_bg_shape").unwrap();
     let node =
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     feed_rolled_layer.link(node);

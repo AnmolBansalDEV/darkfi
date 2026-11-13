@@ -98,46 +98,25 @@ async fn light_apply(ctx: &ThemeCtx) -> Result<()> {
 
     let sg_root = ctx.sg_root();
 
-    // Feed layers on the wallet main screen: slightly darker than the
-    // white baseline (single color; the header band a shade darker
-    // still — drawn inside the one bg shape per layer, header band
-    // included). Journaled as touched so unload reverts to the
-    // schema's minimal defaults.
-    //
-    // Expanded layer: body + header band. Rolled strip: the whole
-    // strip is header. The feed border is a separate token-wired node;
-    // the theme recolors it below.
-    let feed_bg = sg_root.lookup_node("/window/content/wallet/main_layer/feed_layer/bg").unwrap();
-    let mut shape = VectorShape::new();
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::load_var("h"),
-        [0.87, 0.87, 0.87, 1.],
-    );
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::const_f32(FEED_HEADER_HEIGHT),
-        [0.82, 0.82, 0.82, 1.],
-    );
-    let prop = feed_bg.get_property("shape").unwrap();
-    ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
-
-    let rolled_bg =
-        sg_root.lookup_node("/window/content/wallet/main_layer/feed_rolled_layer/bg").unwrap();
-    let mut shape = VectorShape::new();
-    shape.add_filled_box(
-        expr::const_f32(0.),
-        expr::const_f32(0.),
-        expr::load_var("w"),
-        expr::load_var("h"),
-        [0.82, 0.82, 0.82, 1.],
-    );
-    let prop = rolled_bg.get_property("shape").unwrap();
-    ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(Arc::new(shape)))?;
+    // Feed layers on the wallet main screen
+    ctx.set_shared_token_shape(atom, "wallet.feed_bg_shape", {
+        let mut shape = VectorShape::new();
+        shape.add_filled_box(
+            expr::const_f32(0.),
+            expr::const_f32(0.),
+            expr::load_var("w"),
+            expr::load_var("h"),
+            [0.87, 0.87, 0.87, 1.],
+        );
+        shape.add_filled_box(
+            expr::const_f32(0.),
+            expr::const_f32(0.),
+            expr::load_var("w"),
+            expr::const_f32(FEED_HEADER_HEIGHT),
+            [0.82, 0.82, 0.82, 1.],
+        );
+        shape
+    })?;
 
     // Feed border: the theme's red.
     ctx.set_shared_token_shape(

@@ -251,17 +251,8 @@ async fn scifi_apply(ctx: &ThemeCtx) -> Result<()> {
     king_video_node(ctx).await;
     bg_fade_node(ctx, "/window/content/chat/main_chat_layer", "bg").await?;
 
-    // Feed bgs on the main wallet screen — everything (header band
-    // included) renders in the one bg shape per layer, journaled so
-    // unload reverts to the schema defaults:
-    // - feed_layer: teal body fill, header gradient in the top
-    //   FEED_HEADER_HEIGHT band, one cyan outline around it all.
-    // - rolled strip: the whole strip is header — gradient across it,
-    //   same outline.
-    // The "CHAT" labels get the scifi mint.
-    let node =
-        ctx.sg_root().lookup_node("/window/content/wallet/main_layer/feed_layer/bg").unwrap();
-    {
+    // Feed bg on the main wallet screen
+    ctx.set_shared_token_shape(atom, "wallet.feed_bg_shape", {
         let mut shape = VectorShape::new();
         shape.add_filled_box(
             expr::const_f32(0.),
@@ -280,28 +271,8 @@ async fn scifi_apply(ctx: &ThemeCtx) -> Result<()> {
             8,
             0.2,
         );
-        let prop = node.get_property("shape").unwrap();
-        ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(std::sync::Arc::new(shape)))?;
-    }
-    let node = ctx
-        .sg_root()
-        .lookup_node("/window/content/wallet/main_layer/feed_rolled_layer/bg")
-        .unwrap();
-    {
-        let mut shape = VectorShape::new();
-        shape.add_smooth_vertical_gradient(
-            expr::const_f32(0.),
-            expr::const_f32(0.),
-            expr::load_var("w"),
-            expr::load_var("h"),
-            rgba!(0x0b4237ff),
-            rgba!(0x0c1d20ff),
-            8,
-            0.2,
-        );
-        let prop = node.get_property("shape").unwrap();
-        ctx.set_touched(atom, &prop, 0, PropertyValue::VectorShape(std::sync::Arc::new(shape)))?;
-    }
+        shape
+    })?;
     ctx.set_shared_token_shape(
         atom,
         "wallet.feed_border_shape",
