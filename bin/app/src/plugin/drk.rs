@@ -73,9 +73,6 @@ mod paths {
     pub fn get_wallet_path() -> PathBuf {
         get_external_storage_path().join("drk/wallet.db")
     }
-    pub fn get_use_tor_filename() -> PathBuf {
-        get_external_storage_path().join("use_tor.txt")
-    }
 }
 
 #[cfg(not(target_os = "android"))]
@@ -87,9 +84,6 @@ mod paths {
     }
     pub fn get_wallet_path() -> PathBuf {
         dirs::data_local_dir().unwrap().join("darkfi/app/drk/wallet.db")
-    }
-    pub fn get_use_tor_filename() -> PathBuf {
-        dirs::data_local_dir().unwrap().join("darkfi/app/drk/use_tor.txt")
     }
 }
 
