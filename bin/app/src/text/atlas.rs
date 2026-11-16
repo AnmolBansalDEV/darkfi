@@ -183,7 +183,7 @@ impl<'a> Atlas<'a> {
         // Select the simple alpha (non-subpixel) format
         .format(zeno::Format::Alpha)
         .render(scaler, glyph_id)
-        .unwrap();
+        .unwrap_or_default();
 
         let glyph_width = rendered_glyph.placement.width as usize;
         let glyph_height = rendered_glyph.placement.height as usize;
