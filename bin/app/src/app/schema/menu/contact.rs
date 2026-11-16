@@ -934,8 +934,6 @@ pub async fn make(
     node.set_property_f32(atom, Role::App, "handle_descent", CHATEDIT_HANDLE_DESCENT).unwrap();
     node.get_property("action_padding").unwrap().set_default_f32(0, ACTION_PADDING).unwrap();
     node.get_property("action_spacing").unwrap().set_default_f32(0, ACTION_SPACING).unwrap();
-    let prop = node.get_property("hi_bg_color").unwrap();
-    prop.set_default_f32_multi(&[0.027, 0.039, 0.039, 0.6]).unwrap();
     let prop = node.get_property("cmd_bg_color").unwrap();
     prop.set_default_f32_multi(&[0.027, 0.039, 0.039, 0.6]).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 5).unwrap();
@@ -943,6 +941,7 @@ pub async fn make(
     //node.set_property_bool(atom, Role::App, "debug", true).unwrap();
 
     let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "hi_bg_color", &theme, "edit.hi_bg_color").unwrap();
     wire_color(&node, "action_fg_color", &theme, "edit.action_fg_color").unwrap();
     wire_color(&node, "action_bg_color", &theme, "edit.action_bg_color").unwrap();
 
@@ -1051,8 +1050,6 @@ pub async fn make(
     node.set_property_f32(atom, Role::App, "handle_descent", CHATEDIT_HANDLE_DESCENT).unwrap();
     node.get_property("action_padding").unwrap().set_default_f32(0, ACTION_PADDING).unwrap();
     node.get_property("action_spacing").unwrap().set_default_f32(0, ACTION_SPACING).unwrap();
-    let prop = node.get_property("hi_bg_color").unwrap();
-    prop.set_default_f32_multi(&[0.027, 0.039, 0.039, 0.6]).unwrap();
     let prop = node.get_property("cmd_bg_color").unwrap();
     prop.set_default_f32_multi(&[0., 0.30, 0.25, 1.]).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 6).unwrap();
@@ -1060,6 +1057,7 @@ pub async fn make(
     //node.set_property_bool(atom, Role::App, "debug", true).unwrap();
 
     let theme = app.sg_root.lookup_node("/theme").unwrap();
+    wire_color(&node, "hi_bg_color", &theme, "edit.hi_bg_color").unwrap();
     wire_color(&node, "action_fg_color", &theme, "edit.action_fg_color").unwrap();
     wire_color(&node, "action_bg_color", &theme, "edit.action_bg_color").unwrap();
 
