@@ -1911,6 +1911,12 @@ impl UIObject for BaseEdit {
         }
 
         let rect = self.rect.get();
+
+        if btn == MouseButton::Left && self.action_mode.hit(mouse_pos - rect.pos()) {
+            ed!("handle_mouse_btn_down: press on action menu, waiting for release");
+            return true
+        }
+
         if !rect.contains(mouse_pos) {
             return false
         }
@@ -1975,12 +1981,12 @@ impl UIObject for BaseEdit {
         true
     }
 
-    async fn handle_mouse_btn_up(&self, btn: MouseButton, mut mouse_pos: Point) -> bool {
+    async fn handle_mouse_btn_up(&self, btn: MouseButton, mouse_pos: Point) -> bool {
         if !self.is_active.get() {
             return false
         }
 
-        self.abs_to_local(&mut mouse_pos);
+        let rect = self.rect.get();
 
         // Check if action was clicked
         if btn != MouseButton::Left {
@@ -1990,8 +1996,9 @@ impl UIObject for BaseEdit {
         // releasing mouse button will end selection
         self.mouse_btn_held.store(false, Ordering::Relaxed);
 
+        let menu_pos = mouse_pos - rect.pos();
         let atom = &mut self.redraw.make_guard(gfxtag!("BaseEdit::handle_mouse_btn_up"));
-        if let Some(action_id) = self.action_mode.interact(mouse_pos) {
+        if let Some(action_id) = self.action_mode.interact(menu_pos) {
             match action_id {
                 ACTION_COPY => {
                     if let Some(txt) = self.editor.lock().selected_text() {
