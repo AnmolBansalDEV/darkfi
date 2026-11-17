@@ -215,6 +215,8 @@ pub async fn make(
     wire_color(&recipient_input, "text_hi_color", &theme, "edit.text_hi_color").unwrap();
     wire_color(&recipient_input, "cursor_color", &theme, "edit.cursor_color").unwrap();
     wire_color(&recipient_input, "hi_bg_color", &theme, "edit.hi_bg_color").unwrap();
+    wire_color(&recipient_input, "action_fg_color", &theme, "edit.action_fg_color").unwrap();
+    wire_color(&recipient_input, "action_bg_color", &theme, "edit.action_bg_color").unwrap();
     let prop = recipient_input.get_property("placeholder_color").unwrap();
     prop.set_default_f32_multi(&[0.3686, 0.6, 0.5451, 1.]).unwrap();
     recipient_input.set_property_f32(atom, Role::App, "cursor_ascent", 0.).unwrap();

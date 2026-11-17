@@ -346,6 +346,8 @@ pub async fn make(
     wire_color(&input_node, "text_hi_color", &theme, "edit.text_hi_color").unwrap();
     wire_color(&input_node, "cursor_color", &theme, "edit.cursor_color").unwrap();
     wire_color(&input_node, "hi_bg_color", &theme, "edit.hi_bg_color").unwrap();
+    wire_color(&input_node, "action_fg_color", &theme, "edit.action_fg_color").unwrap();
+    wire_color(&input_node, "action_bg_color", &theme, "edit.action_bg_color").unwrap();
     input_node.set_property_f32(atom, Role::App, "cursor_ascent", 0.).unwrap();
     input_node.set_property_f32(atom, Role::App, "cursor_descent", AMOUNT_FONTSIZE * 1.3).unwrap();
     input_node.set_property_f32(atom, Role::App, "select_ascent", AMOUNT_FONTSIZE * 1.3).unwrap();
@@ -390,6 +392,8 @@ pub async fn make(
     wire_color(&token_symbol_node, "text_hi_color", &theme, "edit.text_hi_color").unwrap();
     wire_color(&token_symbol_node, "cursor_color", &theme, "edit.cursor_color").unwrap();
     wire_color(&token_symbol_node, "hi_bg_color", &theme, "edit.hi_bg_color").unwrap();
+    wire_color(&token_symbol_node, "action_fg_color", &theme, "edit.action_fg_color").unwrap();
+    wire_color(&token_symbol_node, "action_bg_color", &theme, "edit.action_bg_color").unwrap();
     token_symbol_node.set_property_f32(atom, Role::App, "cursor_ascent", 0.).unwrap();
     token_symbol_node
         .set_property_f32(atom, Role::App, "cursor_descent", AMOUNT_FONTSIZE * 1.3)
