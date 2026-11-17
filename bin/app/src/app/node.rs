@@ -891,6 +891,18 @@ pub fn create_baseedit(name: &str) -> SceneNode {
     prop.allow_exprs();
     node.add_property(prop).unwrap();
 
+    let mut prop = Property::new(
+        "action_font_size",
+        PropertyType::Float32,
+        PropertySubType::Pixel,
+        PERM_STYLE,
+    );
+    prop.set_ui_text("Action Menu Font Size", "Font size of action menu items (0 follows font_size)");
+    prop.set_defaults_f32(vec![0.]).unwrap();
+    prop.set_range_f32(0., f32::MAX);
+    prop.allow_exprs();
+    node.add_property(prop).unwrap();
+
     node.add_signal("enter_pressed", "Enter key pressed", vec![]).unwrap();
     node.add_signal("focus_request", "Request to gain focus", vec![]).unwrap();
 

@@ -341,6 +341,11 @@ pub async fn make(
     prop.set_default_expr(2, code).unwrap();
     prop.set_default_f32(3, AMOUNT_FONTSIZE).unwrap();
     input_node.get_property("font_size").unwrap().set_default_f32(0, AMOUNT_FONTSIZE).unwrap();
+    input_node
+        .get_property("action_font_size")
+        .unwrap()
+        .set_default_f32(0, RECIPIENT_INPUT_FONTSIZE)
+        .unwrap();
     // Class wiring: the amount input follows the shared edit tokens
     wire_color(&input_node, "text_color", &theme, "edit.text_color").unwrap();
     wire_color(&input_node, "text_hi_color", &theme, "edit.text_hi_color").unwrap();

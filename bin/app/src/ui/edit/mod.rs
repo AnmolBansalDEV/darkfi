@@ -194,6 +194,7 @@ pub struct BaseEdit {
     action_bg_color: PropertyColor,
     action_padding: PropertyFloat32,
     action_spacing: PropertyFloat32,
+    action_font_size: PropertyFloat32,
 
     mouse_btn_held: AtomicBool,
     /// Used to explicitly hide the cursor. Must be manually re-enabled.
@@ -277,6 +278,8 @@ impl BaseEdit {
             PropertyFloat32::wrap(node_ref, Role::Internal, "action_padding", 0).unwrap();
         let action_spacing =
             PropertyFloat32::wrap(node_ref, Role::Internal, "action_spacing", 0).unwrap();
+        let action_font_size =
+            PropertyFloat32::wrap(node_ref, Role::Internal, "action_font_size", 0).unwrap();
 
         let parent_rect = Arc::new(SyncMutex::new(None));
         let scroll = Arc::new(AtomicF32::new(0.));
@@ -375,6 +378,7 @@ impl BaseEdit {
             action_bg_color,
             action_padding,
             action_spacing,
+            action_font_size,
 
             mouse_btn_held: AtomicBool::new(false),
             hide_cursor: AtomicBool::new(false),
@@ -1336,6 +1340,7 @@ impl BaseEdit {
         self.hi_bg_color.eval(atom).expect("hi_bg_color");
         self.action_fg_color.eval(atom).expect("action_fg_color");
         self.action_bg_color.eval(atom).expect("action_bg_color");
+        self.action_font_size.eval(atom).expect("action_font_size");
         self.font_size.eval(atom).expect("font_size");
         self.lineheight.eval(atom).expect("lineheight");
         eval_f32_multi(&self.padding, atom, Role::Internal, &[0, 1, 2, 3], vec![])
@@ -1357,9 +1362,18 @@ impl BaseEdit {
         content_instrs.append(&mut bg_instrs);
         content_instrs.push(DrawInstruction::Move(self.behave.scroll()));
 
+        // 0 means "follow the edit's font_size"
+        let action_font_size = {
+            let sz = self.action_font_size.get();
+            if sz > 0. {
+                sz
+            } else {
+                self.font_size.get()
+            }
+        };
         let action_instrs = self.action_mode.get_instrs(
             action::Style {
-                font_size: self.font_size.get(),
+                font_size: action_font_size,
                 fg_color: self.action_fg_color.get(),
                 bg_color: self.action_bg_color.get(),
                 padding: self.action_padding.get(),
@@ -1722,6 +1736,7 @@ impl UIObject for BaseEdit {
         on_modify.when_change_external(self.action_bg_color.prop(), redraw);
         on_modify.when_change_external(self.action_padding.prop(), redraw);
         on_modify.when_change_external(self.action_spacing.prop(), redraw);
+        on_modify.when_change_external(self.action_font_size.prop(), redraw);
         // Only multiline edits have a height range.
         if let Some(height_range) = self.node().get_property("height_range") {
             on_modify.when_change_external(height_range, redraw);
