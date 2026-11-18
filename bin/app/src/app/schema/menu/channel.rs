@@ -823,7 +823,7 @@ pub async fn make(
     let prop = node.get_property("rect").unwrap();
     prop.set_default_f32(0, CHATEDIT_PAD).unwrap();
     prop.set_default_f32(1, LABEL_LINESPACE + 2. * CHATEDIT_PAD + CHATEDIT_HEIGHT).unwrap();
-    let code = cc.compile("parent_w - 2 * CHATEDIT_PAD").unwrap();
+    let code = cc.compile("parent_w - 2 * CHATEDIT_PAD - COPY_BTN_SIZE").unwrap();
     prop.set_default_expr(2, code).unwrap();
     prop.set_default_f32(3, CHATEDIT_HEIGHT).unwrap();
 

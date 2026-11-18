@@ -752,19 +752,28 @@ pub async fn make(
         .await;
     content_area.link(node);
 
+    let node = create_layer("pubkey_layer");
+    let prop = node.get_property("rect").unwrap();
+    prop.set_default_f32(0, CHATEDIT_PAD).unwrap();
+    let code = cc.compile("LABEL_LINESPACE + 7. * CHATEDIT_PAD + 3. * CHATEDIT_HEIGHT").unwrap();
+    prop.set_default_expr(1, code).unwrap();
+    let code = cc.compile("w - 2 * CHATEDIT_PAD - COPY_BTN_SIZE").unwrap();
+    prop.set_default_expr(2, code).unwrap();
+    prop.set_default_f32(3, CHATEDIT_HEIGHT).unwrap();
+    node.set_property_bool(atom, Role::App, "is_visible", true).unwrap();
+    node.set_property_u32(atom, Role::App, "z_index", 6).unwrap();
+    let pubkey_layer =
+        node.setup(|me| Layer::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
+    content_area.link(pubkey_layer.clone());
+
     let node = create_text("pubkey_text");
     let prop = node.get_property("rect").unwrap();
-    prop.set_default_f32(0, 2. * CHATEDIT_PAD).unwrap();
-    let code = cc
-        .compile(
-            "LABEL_LINESPACE + 7. * CHATEDIT_PAD + 3.5 * CHATEDIT_HEIGHT - PUBKEY_FONTSIZE / 2.",
-        )
-        .unwrap();
+    prop.set_default_f32(0, CHATEDIT_PAD).unwrap();
+    let code = cc.compile("0.5 * CHATEDIT_HEIGHT - PUBKEY_FONTSIZE / 2.").unwrap();
     prop.set_default_expr(1, code).unwrap();
-    let code = cc.compile("w - 3 * CHATEDIT_PAD - COPY_BTN_SIZE").unwrap();
+    let code = cc.compile("w - CHATEDIT_PAD").unwrap();
     prop.set_default_expr(2, code).unwrap();
     prop.set_default_f32(3, PUBKEY_FONTSIZE * 1.2).unwrap();
-    node.set_property_u32(atom, Role::App, "z_index", 6).unwrap();
     node.get_property("font_size").unwrap().set_default_f32(0, PUBKEY_FONTSIZE).unwrap();
     node.set_property_bool(atom, Role::App, "use_i18n", false).unwrap();
     // Neutral token baseline (minimal); scifi overrides with its own
@@ -783,7 +792,7 @@ pub async fn make(
         })
         .await;
     let pubkey_text = node.clone();
-    content_area.link(node);
+    pubkey_layer.link(node);
 
     // Update the pubkey text when the contacts screen is shown
     let sg_root = app.sg_root.clone();
@@ -1023,7 +1032,7 @@ pub async fn make(
     let prop = node.get_property("rect").unwrap();
     prop.set_default_f32(0, CHATEDIT_PAD).unwrap();
     prop.set_default_f32(1, LABEL_LINESPACE + 2. * CHATEDIT_PAD + CHATEDIT_HEIGHT).unwrap();
-    let code = cc.compile("parent_w - 2 * CHATEDIT_PAD").unwrap();
+    let code = cc.compile("parent_w - 2 * CHATEDIT_PAD - COPY_BTN_SIZE").unwrap();
     prop.set_default_expr(2, code).unwrap();
     prop.set_default_f32(3, CHATEDIT_HEIGHT).unwrap();
 
