@@ -899,9 +899,10 @@ pub fn create_baseedit(name: &str) -> SceneNode {
     );
     prop.set_ui_text(
         "Action Menu Font Size",
-        "Font size of action menu items (0 follows font_size)",
+        "Font size of action menu items (NULL follows font_size)",
     );
-    prop.set_defaults_f32(vec![0.]).unwrap();
+    prop.allow_null_values();
+    prop.set_defaults_null().unwrap();
     prop.set_range_f32(0., f32::MAX);
     prop.allow_exprs();
     node.add_property(prop).unwrap();
