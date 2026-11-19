@@ -27,7 +27,7 @@ use parking_lot::Mutex as SyncMutex;
 use std::{collections::HashMap, sync::Arc};
 
 use crate::{
-    gfx::{DrawInstruction, Point, Renderer},
+    gfx::{DrawInstruction, EpochTracker, Point, Renderer},
     mesh::Color,
     prop::{
         Property, PropertyColor, PropertyFloat32, PropertyPermission, PropertySubType,
@@ -75,6 +75,8 @@ struct DateInner {
     /// Monotonic access counter driving `touches`.
     access: u64,
     layout_builds: usize,
+    /// Epoch-scoped mesh caches die with the epoch.
+    epoch_tracker: Option<EpochTracker>,
 }
 
 pub type DateMsgNodePtr = Arc<DateMsgNode>;
@@ -105,6 +107,7 @@ impl DateMsgNode {
                 touches: HashMap::new(),
                 access: 0,
                 layout_builds: 0,
+                epoch_tracker: None,
             }),
         });
         Pimpl::DateMsgNode(self_)
@@ -219,6 +222,13 @@ impl DateMsgNode {
         inner.access += 1;
         let access = inner.access;
         inner.touches.insert(key, access);
+        let epoch_changed =
+            inner.epoch_tracker.get_or_insert_with(|| EpochTracker::new(renderer)).changed();
+        if epoch_changed {
+            for inst in inner.instances.values_mut() {
+                inst.instrs = None;
+            }
+        }
         let Some(inst) = inner.instances.get_mut(&key) else { return vec![] };
         if inst.instrs.is_none() {
             let instrs = text::render_layout(
