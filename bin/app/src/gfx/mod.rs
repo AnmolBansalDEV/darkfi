@@ -132,8 +132,6 @@ impl DrawMesh {
         buffers: &HashMap<BufferId, miniquad::BufferId>,
         debug_str: &'static str,
     ) -> GfxDrawMesh {
-        let vertex_buffer_id = self.vertex_buffer.id;
-        let index_buffer_id = self.index_buffer.id;
         let _buffers_keep_alive = [self.vertex_buffer, self.index_buffer];
 
         let textures = match self.textures {
@@ -148,8 +146,8 @@ impl DrawMesh {
         };
 
         GfxDrawMesh {
-            vertex_buffer: Self::get_buffer(buffers, vertex_buffer_id, debug_str),
-            index_buffer: Self::get_buffer(buffers, index_buffer_id, debug_str),
+            vertex_buffer: Self::get_buffer(buffers, &_buffers_keep_alive[0], debug_str),
+            index_buffer: Self::get_buffer(buffers, &_buffers_keep_alive[1], debug_str),
             _buffers_keep_alive,
             textures,
             num_elements: self.num_elements,
@@ -164,7 +162,10 @@ impl DrawMesh {
         let gfx_texture_id = gfx_texture.id;
 
         let Some(_mq_texture_id) = textures.get(&gfx_texture_id) else {
-            panic!("Missing texture ID={gfx_texture_id} debug={debug_str}")
+            panic!(
+                "Missing texture ID={gfx_texture_id} tag={:?} epoch={} debug={debug_str}",
+                gfx_texture.tag, gfx_texture.epoch
+            )
         };
 
         (gfx_texture, textures[&gfx_texture_id])
@@ -172,11 +173,14 @@ impl DrawMesh {
 
     fn get_buffer(
         buffers: &HashMap<BufferId, miniquad::BufferId>,
-        gfx_buffer_id: BufferId,
+        gfx_buffer: &ManagedBufferPtr,
         debug_str: &'static str,
     ) -> miniquad::BufferId {
-        let Some(mq_buffer_id) = buffers.get(&gfx_buffer_id) else {
-            panic!("Missing buffer ID={gfx_buffer_id} debug={debug_str}")
+        let Some(mq_buffer_id) = buffers.get(&gfx_buffer.id) else {
+            panic!(
+                "Missing buffer ID={} tag={:?} epoch={} debug={debug_str}",
+                gfx_buffer.id, gfx_buffer.tag, gfx_buffer.epoch
+            )
         };
         *mq_buffer_id
     }
