@@ -371,9 +371,23 @@ pub async fn make(
 
     let (slot, recvr) = Slot::new("back_pressed");
     node.register("shortcut", slot).unwrap();
+
+    let layer_node_for_back = layer_node.clone();
+
     let listen_enter = ex.spawn(async move {
         while let Ok(_) = recvr.recv().await {
-            goback().await;
+            let emoji_close_btn =
+            layer_node_for_back.lookup_node("/content/emoji_close_btn_bg").unwrap();
+            let emoji_close_visible =
+            PropertyBool::wrap(&emoji_close_btn, Role::App, "is_visible", 0).unwrap();
+
+            if emoji_close_visible.get() {
+                let emoji_btn =
+                layer_node_for_back.lookup_node("/content/emoji_btn").unwrap();
+                emoji_btn.trigger("click", vec![]).await.unwrap();
+            } else {
+                goback().await;
+            }
         }
     });
     layer_node.push_task(listen_enter);
