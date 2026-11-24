@@ -4,6 +4,8 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.WindowInsets.Type;
 import android.view.inputmethod.EditorInfo;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 import android.text.InputType;
 import android.content.Intent;
 import android.net.Uri;
@@ -234,6 +236,24 @@ public void exitApp() {
 //% END
 
 //% MAIN_ACTIVITY_ON_CREATE
+
+// Android 13+ routes system Back through OnBackInvokedDispatcher. With
+// targetSdk 35+ the system no longer delivers KEYCODE_BACK to
+// dispatchKeyEvent(), so without this callback the default handler
+// backgrounds the app.
+if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+        OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+        new OnBackInvokedCallback() {
+            @Override
+            public void onBackInvoked() {
+                Log.d("darkfi", "onBackInvoked");
+                QuadNative.surfaceOnKeyDown(KeyEvent.KEYCODE_BACK);
+                QuadNative.surfaceOnKeyUp(KeyEvent.KEYCODE_BACK);
+            }
+        }
+    );
+}
 
 // Start a foreground service so the app stays awake
 Intent serviceIntent = new Intent(this, ForegroundService.class);
