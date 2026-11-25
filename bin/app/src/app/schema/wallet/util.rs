@@ -18,6 +18,7 @@
 
 use darkfi::util::parse::encode_base10;
 use darkfi_money_contract::model::TokenId;
+use darkfi_sdk::crypto::keypair::Address;
 use darkfi_serial::Decodable;
 
 use futures::FutureExt;
@@ -55,6 +56,12 @@ pub fn format_address(addr: &str) -> String {
     let head = group(&chars[..8]);
     let tail = group(&chars[chars.len() - 8..]);
     format!("{head}...{tail}")
+}
+
+/// Trim surrounding whitespace and parse an address.
+pub fn parse_address(text: &str) -> Option<(String, Address)> {
+    let text = text.trim();
+    text.parse::<Address>().ok().map(|addr| (text.to_string(), addr))
 }
 
 pub async fn get_balance(sg_root: &SceneNodePtr, token_id: &TokenId) -> u64 {

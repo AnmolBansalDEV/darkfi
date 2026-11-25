@@ -16,7 +16,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-use darkfi_sdk::crypto::keypair::Address;
 use std::sync::Arc;
 
 use crate::{
@@ -302,8 +301,8 @@ pub async fn make(
         while let Ok(_) = recipient_text_sub.receive().await {
             let atom = &mut redraw.make_guard(gfxtag!("wallet recipient input recv"));
             let addr = recipient_input2.get_property_str("text").unwrap();
+            let valid = parse_address(&addr).is_some();
             // Cyan for valid, inactive for invalid: switch button state layers
-            let valid = !addr.is_empty() && addr.parse::<Address>().is_ok();
             btn_layer_valid_clone.set_property_bool(atom, Role::App, "is_visible", valid).unwrap();
             btn_layer_inactive_clone
                 .set_property_bool(atom, Role::App, "is_visible", !valid)
@@ -322,8 +321,8 @@ pub async fn make(
     let listen_click = app.ex.spawn(async move {
         while let Ok(_) = recvr.recv().await {
             let text = recipient_input2.get_property_str("text").unwrap();
-            // Only proceed if address is valid
-            let Ok(addr) = text.clone().parse::<Address>() else {
+            // Only proceed if the (trimmed) address is valid
+            let Some((text, addr)) = parse_address(&text) else {
                 continue;
             };
 
