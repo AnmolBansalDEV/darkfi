@@ -158,7 +158,8 @@ impl EditorBehavior for MultiLine {
         //let pad_top = self.padding_top();
         let pad_bot = self.padding_bottom();
 
-        let mut scroll = self.scroll.load(Ordering::Relaxed);
+        let max_scroll = self.max_scroll();
+        let mut scroll = self.scroll.load(Ordering::Relaxed).clamp(0., max_scroll);
         let rect_h = self.max_height.get() - pad_bot;
         let cursor_y0 = self.get_cursor_pos().y;
         let cursor_h = self.baseline.get() + self.cursor_descent.get();
@@ -167,17 +168,15 @@ impl EditorBehavior for MultiLine {
         //t!("apply_cursor_scrolling() cursor = [{cursor_y0}, {cursor_y1}] rect_h={rect_h} scroll={scroll}");
 
         if cursor_y1 > rect_h + scroll {
-            let max_scroll = self.max_scroll();
             //t!("  cursor bottom below rect");
             // We want cursor_y1 = rect_h + scroll by adjusting scroll
             scroll = (cursor_y1 - rect_h).clamp(0., max_scroll);
-            self.scroll.store(scroll, Ordering::Release);
         } else if cursor_y0 < scroll {
             //t!("  cursor top above rect");
             scroll = cursor_y0.max(0.);
             assert!(scroll >= 0.);
-            self.scroll.store(scroll, Ordering::Release);
         }
+        self.scroll.store(scroll, Ordering::Release);
     }
 
     fn scroll(&self) -> Point {
@@ -262,19 +261,19 @@ impl EditorBehavior for SingleLine {
     fn apply_cursor_scroll(&self) {
         let pad_right = self.padding.get_f32(1).unwrap();
         let pad_left = self.padding.get_f32(3).unwrap();
-        let scroll = self.scroll.load(Ordering::Relaxed);
+        let max_scroll = self.max_scroll();
+        let mut scroll = self.scroll.load(Ordering::Relaxed).clamp(0., max_scroll);
         let rect_w = self.rect.get_width() - pad_right;
         let cursor_x0 = self.editor.lock().get_cursor_pos().x + pad_left;
         let cursor_x1 = cursor_x0 + self.cursor_width.get();
 
         if cursor_x0 < scroll {
             assert!(cursor_x0 >= 0.);
-            self.scroll.store(cursor_x0, Ordering::Release);
+            scroll = cursor_x0;
         } else if cursor_x1 > rect_w + scroll {
-            let max_scroll = self.max_scroll();
-            let scroll = (cursor_x1 - rect_w).clamp(0., max_scroll);
-            self.scroll.store(scroll, Ordering::Release);
+            scroll = (cursor_x1 - rect_w).clamp(0., max_scroll);
         }
+        self.scroll.store(scroll, Ordering::Release);
     }
 
     fn scroll(&self) -> Point {
