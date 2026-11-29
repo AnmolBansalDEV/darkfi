@@ -64,6 +64,7 @@ impl Editor {
         self.editor.set_text(&txt);
         // Refresh our layout
         self.refresh();
+        self.set_selection(txt.len(), txt.len());
     }
     pub fn on_buffer_changed(&mut self, atom: &mut PropertyAtomicGuard) {
         self.text.set(atom, self.editor.raw_text());
