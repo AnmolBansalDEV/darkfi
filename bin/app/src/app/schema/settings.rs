@@ -1707,6 +1707,15 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
         let is_visible_sub = is_visible.subscribe_modify();
         let listen_visible = app.ex.spawn(async move {
             while is_visible_sub.receive().await.is_ok() {
+                #[cfg(target_os = "android")]
+                {
+                    if let Some(search_input) =
+                        sg_root2.lookup_node("/window/content/settings_layer/search_input")
+                    {
+                        search_input.call_method("unfocus", vec![]).await.unwrap();
+                    }
+                }
+
                 if !is_visible.get_bool(0).unwrap() {
                     continue
                 }
