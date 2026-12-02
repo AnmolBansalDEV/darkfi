@@ -343,7 +343,14 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
     let mut edit_nodes: Vec<SceneNodePtr> = vec![];
     let editbox_node = create_singleline_edit("search_input");
     editbox_node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
-    editbox_node.set_property_bool(atom, Role::App, "is_focused", true).unwrap();
+    editbox_node
+        .set_property_bool(
+            atom,
+            Role::App,
+            "is_focused",
+            cfg!(not(any(target_os = "android", feature = "emulate-android"))),
+        )
+        .unwrap();
     let prop = editbox_node.get_property("rect").unwrap();
     prop.set_default_f32(0, SEARCH_PADDING_X).unwrap();
     prop.set_default_expr(1, cc.compile("SEARCH_BAR_Y").unwrap()).unwrap();
@@ -362,8 +369,6 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
     editbox_node.set_property_f32(atom, Role::App, "select_ascent", SELECT_ASCENT).unwrap();
     editbox_node.set_property_f32(atom, Role::App, "select_descent", SELECT_DESCENT).unwrap();
     editbox_node.set_property_u32(atom, Role::App, "z_index", 2).unwrap();
-    editbox_node.set_property_bool(atom, Role::App, "is_active", true).unwrap();
-    editbox_node.set_property_bool(atom, Role::App, "is_focused", true).unwrap();
     editbox_node
         .get_property("font_size")
         .unwrap()
@@ -373,6 +378,12 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
         .get_property("baseline")
         .unwrap()
         .set_default_f32(0, SEARCH_INPUT_BASELINE)
+        .unwrap();
+    editbox_node.set_property_str(atom, Role::App, "placeholder_text", "SEARCH...").unwrap();
+    editbox_node
+        .get_property("placeholder_color")
+        .unwrap()
+        .set_default_f32_multi(&[1., 1., 1., 0.45])
         .unwrap();
 
     // Search icon
@@ -392,41 +403,20 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
         node.setup(|me| VectorArt::new(me, app.renderer.clone(), app.redraw_trigger.clone())).await;
     layer_node.link(node);
 
-    // Search placeholder
-    let node = create_text("search_label");
-    let prop = node.get_property("rect").unwrap();
-    prop.set_default_f32(0, SEARCH_PADDING_X).unwrap();
-    prop.set_default_expr(1, cc.compile("SEARCH_BAR_Y + 20").unwrap()).unwrap();
-    prop.set_default_f32(2, 1000.).unwrap();
-    prop.set_default_f32(3, 200.).unwrap();
-    node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
-    node.get_property("font_size").unwrap().set_default_f32(0, 16.).unwrap();
-    node.set_property_str(atom, Role::App, "text", "SEARCH...").unwrap();
-    node.get_property("text_color").unwrap().set_default_f32_multi(&[1., 1., 1., 0.45]).unwrap();
-    node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
-
-    let node = node
-        .setup(|me| {
-            Text::new(
-                me,
-                window_scale.clone(),
-                app.renderer.clone(),
-                i18n_fish.clone(),
-                app.redraw_trigger.clone(),
-            )
-        })
-        .await;
-    layer_node.link(node);
-
     // Search settings counter
     let node = create_text("search_count");
     let prop = node.get_property("rect").unwrap();
-    prop.set_default_expr(0, cc.compile("w - 50").unwrap()).unwrap();
-    prop.set_default_expr(1, cc.compile("SEARCH_BAR_Y + 20").unwrap()).unwrap();
-    prop.set_default_f32(2, 1000.).unwrap();
-    prop.set_default_f32(3, 200.).unwrap();
+    prop.set_default_f32(0, 0.).unwrap();
+    prop.set_default_f32(
+        1,
+        SEARCH_BAR_Y + (SETTING_LABEL_LINESPACE - 1.2 * SEARCH_INPUT_FONTSIZE) / 2.,
+    )
+    .unwrap();
+    prop.set_default_expr(2, cc.compile("w - SEARCH_PADDING_X").unwrap()).unwrap();
+    prop.set_default_f32(3, SEARCH_INPUT_FONTSIZE).unwrap();
     node.set_property_u32(atom, Role::App, "z_index", 1).unwrap();
-    node.get_property("font_size").unwrap().set_default_f32(0, 16.).unwrap();
+    node.get_property("font_size").unwrap().set_default_f32(0, SEARCH_INPUT_FONTSIZE).unwrap();
+    node.set_property_enum(atom, Role::App, "text_align", "end").unwrap();
     node.set_property_str(atom, Role::App, "text", "").unwrap();
     node.get_property("text_color")
         .unwrap()
@@ -454,15 +444,6 @@ pub async fn make(app: &App, window: SceneNodePtr, i18n_fish: &I18nBabelFish) {
         let path = "/window/content/settings_layer/search_input";
         let node = sg_root3.lookup_node(path.to_string()).unwrap();
         let search_string = node.get_property_str("text").unwrap();
-
-        let path = "/window/content/settings_layer/search_label";
-        let search_label_node = sg_root3.lookup_node(path.to_string()).unwrap();
-
-        if !search_string.is_empty() {
-            let _ = search_label_node.set_property_str(atom, Role::App, "text", "");
-        } else {
-            let _ = search_label_node.set_property_str(atom, Role::App, "text", "SEARCH...");
-        }
 
         let path = "/window/content/settings_layer/settings";
         let node = sg_root3.lookup_node(path.to_string()).unwrap();
