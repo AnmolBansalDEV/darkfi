@@ -1001,3 +1001,154 @@ async fn p2p_stop_terminates_outbound_slot_retry_spin_real(ex: Arc<Executor<'sta
         .await
         .expect("P2p::stop() hung: outbound slot kept retrying after connector stop");
 }
+
+#[test]
+fn p2p_holepunch_relay_sends_peer_observed_addrs() {
+    test_body!(p2p_holepunch_relay_sends_peer_observed_addrs_real, 4);
+}
+
+async fn p2p_holepunch_relay_sends_peer_observed_addrs_real(ex: Arc<Executor<'static>>) {
+    // Relay B must tell each side of a QUIC hole punch the *other* peer's
+    // address as B observes it, not B's own address as that peer sees it.
+    //
+    // B dials A and C (manual peers), so B's channel.address() for each is
+    // the deterministic dialed URL. A sends a raw HolepunchRequest through
+    // B targeting C, then we check the HolepunchConnect both sides receive.
+    use crate::net::{
+        protocol::protocol_holepunch::{
+            HolepunchConnect, HolepunchRequest, HolepunchResult, ProtocolHolepunch,
+        },
+        session::SESSION_ALL,
+        ChannelPtr,
+    };
+
+    async fn add_holepunch_dispatch(channel: &ChannelPtr) {
+        let subsystem = channel.message_subsystem();
+        subsystem.add_dispatch::<HolepunchRequest>().await;
+        subsystem.add_dispatch::<HolepunchConnect>().await;
+        subsystem.add_dispatch::<HolepunchResult>().await;
+    }
+
+    let mut profiles = HashMap::new();
+    profiles.insert(
+        "quic".to_string(),
+        NetworkProfile { outbound_connect_timeout: 5, ..Default::default() },
+    );
+
+    let ports = get_unique_ports(2);
+    let a_url = Url::parse(&format!("quic://127.0.0.1:{}", ports[0])).unwrap();
+    let c_url = Url::parse(&format!("quic://127.0.0.1:{}", ports[1])).unwrap();
+
+    let listener_settings = |url: &Url| Settings {
+        localnet: true,
+        inbound_addrs: vec![url.clone()],
+        external_addrs: vec![url.clone()],
+        outbound_connections: 0,
+        inbound_connections: usize::MAX,
+        active_profiles: vec!["quic".to_string()],
+        profiles: profiles.clone(),
+        ..Default::default()
+    };
+
+    let node_a = P2p::new(listener_settings(&a_url), ex.clone()).await.unwrap();
+    let node_c = P2p::new(listener_settings(&c_url), ex.clone()).await.unwrap();
+    let node_b = P2p::new(
+        Settings {
+            localnet: true,
+            outbound_connections: 0,
+            inbound_connections: 0,
+            peers: vec![a_url.clone(), c_url.clone()],
+            active_profiles: vec!["quic".to_string()],
+            profiles: profiles.clone(),
+            ..Default::default()
+        },
+        ex.clone(),
+    )
+    .await
+    .unwrap();
+
+    // Only the relay runs the protocol, so A and C don't spawn punch dials.
+    node_b
+        .protocol_registry()
+        .register(SESSION_ALL, |channel, p2p| async move {
+            add_holepunch_dispatch(&channel).await;
+            ProtocolHolepunch::init(channel, p2p).await
+        })
+        .await;
+
+    // Start A and C before B so the QUIC endpoint registry is fixed
+    // before B dials.
+    node_a.clone().start().await.unwrap();
+    node_c.clone().start().await.unwrap();
+    node_b.clone().start().await.unwrap();
+
+    timeout(Duration::from_secs(15), async {
+        while node_b.hosts().channels().len() < 2 ||
+            node_a.hosts().channels().is_empty() ||
+            node_c.hosts().channels().is_empty()
+        {
+            Timer::after(Duration::from_millis(100)).await;
+        }
+    })
+    .await
+    .unwrap_or_else(|_| {
+        let msg = format!(
+            "QUIC connections not up: B={} A={} C={}",
+            node_b.hosts().channels().len(),
+            node_a.hosts().channels().len(),
+            node_c.hosts().channels().len(),
+        );
+        error!(target: "test_harness", "{msg}");
+        panic!("{msg}")
+    });
+    // Let version exchange and protocol attach finish.
+    sleep(1).await;
+
+    let b_chans = node_b.hosts().channels();
+    let b_to_a = b_chans.iter().find(|c| c.address() == &a_url).expect("B has no channel to A");
+    let b_to_c = b_chans.iter().find(|c| c.address() == &c_url).expect("B has no channel to C");
+    let a_to_b = node_a.hosts().channels().first().unwrap().clone();
+    let c_to_b = node_c.hosts().channels().first().unwrap().clone();
+
+    add_holepunch_dispatch(&a_to_b).await;
+    add_holepunch_dispatch(&c_to_b).await;
+    let a_sub = a_to_b.subscribe_msg::<HolepunchConnect>().await.unwrap();
+    let c_sub = c_to_b.subscribe_msg::<HolepunchConnect>().await.unwrap();
+
+    let nonce: u64 = rand::thread_rng().gen();
+    a_to_b
+        .send(&HolepunchRequest { nonce, target_addr: c_url.clone(), our_addrs: vec![] })
+        .await
+        .unwrap();
+
+    let to_a = timeout(Duration::from_secs(5), a_sub.receive())
+        .await
+        .expect("A got no HolepunchConnect")
+        .unwrap();
+    let to_c = timeout(Duration::from_secs(5), c_sub.receive())
+        .await
+        .expect("C got no HolepunchConnect")
+        .unwrap();
+
+    let ctx = format!(
+        "B->A addr={}, B->C addr={}, B as seen by A={}, B as seen by C={}, \
+         to_a.observed_addr={}, to_c.observed_addr={}",
+        b_to_a.address(),
+        b_to_c.address(),
+        a_to_b.address(),
+        c_to_b.address(),
+        to_a.observed_addr,
+        to_c.observed_addr,
+    );
+    info!(target: "test_harness", "{ctx}");
+
+    assert_eq!(to_a.nonce, nonce);
+    assert_eq!(to_c.nonce, nonce);
+    // A must be told C's address as B observes it, and vice versa.
+    assert_eq!(&to_a.observed_addr, b_to_c.address(), "A told wrong addr for C: {ctx}");
+    assert_eq!(&to_c.observed_addr, b_to_a.address(), "C told wrong addr for A: {ctx}");
+
+    node_a.stop().await;
+    node_b.stop().await;
+    node_c.stop().await;
+}
