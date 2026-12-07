@@ -180,10 +180,14 @@ impl ProtocolHolepunch {
         true
     }
 
-    /// Get peer's observed addr from version message ensuring QUIC scheme
+    /// Get the peer's address as we observe it on this channel, ensuring
+    /// QUIC scheme. For inbound QUIC channels this is the remote socket
+    /// address (the peer's NAT mapping).
+    ///
+    /// NOTE: Do not use the peer's `VersionMessage::{connect,resolve}_recv_addr`
+    /// here: those hold *our* address as the peer sees it.
     fn get_observed_addr(channel: &ChannelPtr) -> Option<Url> {
-        let version = channel.version.get()?;
-        let addr = version.resolve_recv_addr.clone().unwrap_or(version.connect_recv_addr.clone());
+        let addr = channel.address().clone();
 
         if Self::is_quic(&addr) {
             return Some(addr)
