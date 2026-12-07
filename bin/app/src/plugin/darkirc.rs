@@ -23,7 +23,7 @@ use std::{
     time::{Instant, UNIX_EPOCH},
 };
 
-use async_lock::RwLock;
+use async_lock::{Mutex as AsyncMutex, RwLock};
 use crypto_box::{ChaChaBox, PublicKey, SecretKey};
 use darkfi::{
     event_graph::{
@@ -65,7 +65,7 @@ use crate::{
     },
     scene::{MethodCallSub, Pimpl, SceneNodePtr, SceneNodeWeak, Slot},
     ui::{
-        chatview::{MessageId, Timestamp},
+        chatview::{codec, persist_side_channel, ChatView, MessageId, Timestamp},
         OnModify,
     },
     ExecutorPtr,
@@ -193,6 +193,11 @@ pub struct DarkIrc {
     pub channels: RwLock<HashMap<String, IrcChannel>>,
     pub contacts: RwLock<HashMap<String, IrcContact>>,
     app_db: AppDbPtr,
+    /// Chat database shared with the chatview. Messages are written here from
+    /// the background runtime so persistence survives a stopped UI.
+    kv_db: KvDb,
+    /// Serializes chatdb reconciliation runs.
+    reconcile_lock: AsyncMutex<()>,
     dm_secret: SecretKey,
     ex: ExecutorPtr,
     /// Coalescing trigger that wakes the DAG sync supervisor to resync.
@@ -300,6 +305,8 @@ impl DarkIrc {
             channels: RwLock::new(HashMap::new()),
             contacts: RwLock::new(HashMap::new()),
             app_db,
+            kv_db: kv_db.clone(),
+            reconcile_lock: AsyncMutex::new(()),
             dm_secret,
 
             ex: ex.clone(),
@@ -421,6 +428,10 @@ impl DarkIrc {
             self.notify_connect(peers_count, self.event_graph.is_synced()).await;
 
             self.clone().catch_up_sync(fast_mode).await;
+
+            // Sync may have ingested messages while the UI procs were stopped;
+            // persist anything still missing from chatdb.
+            self.reconcile_chatdb().await;
 
             let peers_count = self.p2p.peers_count();
             self.notify_connect(peers_count, self.event_graph.is_synced()).await;
@@ -627,7 +638,7 @@ impl DarkIrc {
             let ev = ev_sub.receive().await;
 
             // Try to deserialize the `Event`'s content into a `Privmsg`
-            let privmsg: Privmsg = match deserialize_async(ev.content()).await {
+            let mut privmsg: Privmsg = match deserialize_async(ev.content()).await {
                 Ok(v) => v,
                 Err(e) => {
                     e!("[IRC CLIENT] Failed deserializing incoming Privmsg event: {}", e);
@@ -635,21 +646,7 @@ impl DarkIrc {
                 }
             };
 
-            // Route the message. An already-decrypted (plaintext) message names a
-            // channel we hold directly: encrypted channels arrive as base58
-            // ciphertext, so a channel key we recognise is plaintext by definition
-            // and is accepted as-is. Public channels are plaintext on the network
-            // whether or not we joined them — a `#`-prefixed channel name cannot
-            // be ciphertext (base58 has no `#`), so every public room is relayed
-            // and the global feed carries it. Anything else must decrypt as a
-            // channel or DM; undecryptable traffic (base58 garbage in neither
-            // map) is silently dropped.
-            let mut privmsg = privmsg;
-            // Is this a plaintext channel?
-            let is_public = privmsg.channel.starts_with('#');
-            let is_plaintext =
-                is_public || self.channels.read().await.contains_key(&privmsg.channel);
-            if !is_plaintext && !self.try_decrypt(&mut privmsg, &self.nick.get()).await {
+            if !self.prepare_privmsg(&mut privmsg).await {
                 continue;
             }
 
@@ -687,12 +684,118 @@ impl DarkIrc {
             }
 
             // Workaround for the chatview hack. This nick is off limits!
-            let mut nick = privmsg.nick;
-            if nick == "NOTICE" {
-                nick = "noticer".to_string();
+            let nick = sanitize_nick(&privmsg.nick);
+            let channel = privmsg.channel;
+            let text = privmsg.msg;
+
+            // Persist from this background task. The chatview's receive proc is
+            // display-only and is stopped whenever the UI is not running, so
+            // relying on it here would silently drop every message ingested
+            // while the app is backgrounded.
+            self.persist_message(&channel, timest, &msg_id, &nick, &text);
+
+            self.notify_recv(channel, timest, msg_id, nick, text).await;
+        }
+    }
+
+    /// Route a `Privmsg`: an already-decrypted (plaintext) message names a
+    /// channel we hold directly. Encrypted channels arrive as base58
+    /// ciphertext, so a channel key we recognise is plaintext by definition
+    /// and is accepted as-is. Public channels are plaintext on the network
+    /// whether or not we joined them — a `#`-prefixed channel name cannot be
+    /// ciphertext (base58 has no `#`), so every public room is relayed and the
+    /// global feed carries it. Anything else must decrypt as a channel or DM;
+    /// undecryptable traffic (base58 garbage in neither map) is dropped.
+    ///
+    /// Leaves `privmsg` decrypted when this returns true.
+    async fn prepare_privmsg(&self, privmsg: &mut Privmsg) -> bool {
+        let is_public = privmsg.channel.starts_with('#');
+        let is_plaintext = is_public || self.channels.read().await.contains_key(&privmsg.channel);
+        if is_plaintext {
+            return true
+        }
+        self.try_decrypt(privmsg, &self.nick.get()).await
+    }
+
+    /// Write a decrypted message into chatdb. Idempotent per `(ts, id)` key.
+    fn persist_message(
+        &self,
+        channel: &str,
+        timest: Timestamp,
+        id: &MessageId,
+        nick: &str,
+        msg: &str,
+    ) {
+        persist_side_channel(&self.kv_db, channel, timest, id, nick, msg);
+    }
+
+    /// Message ids already present in a chatdb tree. Keys are
+    /// `[u64 BE ts][32-byte id]`; the id is stable even when the live receive
+    /// path rewrites the timestamp, so dedup must use it instead of the key.
+    fn stored_ids(kv_db: &KvDb, tree_name: &str) -> HashSet<MessageId> {
+        let tree = kv_db.open_tree_default(tree_name).expect("cannot open chat tree");
+        let mut ids = HashSet::new();
+        for entry in tree.iter() {
+            let Ok((key, _)) = entry else { continue };
+            if key.len() == codec::KEY_LEN {
+                ids.insert(codec::decode_key(&key).1);
+            }
+        }
+        ids
+    }
+
+    /// Replay locally-known DAG events into chatdb.
+    ///
+    /// Live messages are persisted from `relay_events`, but that task can miss
+    /// events ingested while the UI procs are stopped, and a process killed
+    /// between the DAG commit and the chatdb write loses them too. Anything in
+    /// the retained DAG window whose `MessageId` is missing from chatdb is
+    /// written again; the write is idempotent, so this is safe to rerun.
+    async fn reconcile_chatdb(self: &Arc<Self>) {
+        let _guard = self.reconcile_lock.lock().await;
+
+        let events = match self.event_graph.order_events().await {
+            Ok(events) => events,
+            Err(err) => {
+                e!("Failed to read DAG events for chatdb reconciliation: {err}");
+                return
+            }
+        };
+
+        let mut known: HashMap<String, HashSet<MessageId>> = HashMap::new();
+        let mut persisted = 0usize;
+
+        for event in events.iter() {
+            let mut privmsg: Privmsg = match deserialize_async(event.content()).await {
+                Ok(pm) => pm,
+                Err(_) => continue,
+            };
+            if !self.prepare_privmsg(&mut privmsg).await {
+                continue
             }
 
-            self.notify_recv(privmsg.channel, timest, msg_id, nick, privmsg.msg).await;
+            let timest = event.header.timestamp;
+            let id = msg_id(&privmsg, timest);
+            let channel = privmsg.channel;
+            let tree_name = ChatView::tree_name(&channel);
+
+            let ids = known
+                .entry(tree_name.clone())
+                .or_insert_with(|| Self::stored_ids(&self.kv_db, &tree_name));
+            if !ids.insert(id) {
+                continue
+            }
+
+            let nick = sanitize_nick(&privmsg.nick);
+            self.persist_message(&channel, timest, &id, &nick, &privmsg.msg);
+            persisted += 1;
+
+            // Refresh any live view; a no-op when the UI procs are stopped.
+            self.notify_recv(channel, timest, id, nick, privmsg.msg).await;
+        }
+
+        if persisted > 0 {
+            i!("Reconciled {persisted} chat message(s) from the DAG into chatdb");
         }
     }
 
@@ -890,16 +993,15 @@ impl DarkIrc {
             // Calculate message ID
             let timest = event.header.timestamp;
             let msg_id = msg_id(&privmsg, timest);
+            let nick = sanitize_nick(&privmsg.nick);
+            let text = privmsg.msg;
 
-            // Send to ChatView via notify_recv (handles DB storage and duplicates)
-            self.notify_recv(
-                channel.clone(),
-                timest,
-                msg_id,
-                privmsg.nick.clone(),
-                privmsg.msg.clone(),
-            )
-            .await;
+            // Persist directly: the UI receive proc may be stopped, and the
+            // rescan must not depend on it being alive.
+            self.persist_message(&channel, timest, &msg_id, &nick, &text);
+
+            // Refresh any live ChatView; a no-op when the UI is stopped.
+            self.notify_recv(channel.clone(), timest, msg_id, nick, text).await;
         }
 
         i!("Rescan complete for {channel}: found {found_count} messages");
@@ -1126,6 +1228,13 @@ impl DarkIrc {
         let ev_sub = self.event_graph.event_subscribe().await;
         let ev_task = ex.spawn(self.clone().relay_events(ev_sub));
 
+        // Recover messages the background task could not persist (UI stopped,
+        // process killed mid-write, publisher overflow).
+        let reconcile_task = {
+            let self_ = self.clone();
+            ex.spawn(async move { self_.reconcile_chatdb().await })
+        };
+
         // Sync the DAG / check sync status
         let dag_task = ex.spawn(self.clone().dag_sync());
 
@@ -1244,6 +1353,7 @@ impl DarkIrc {
             transport_task,
             rescan_method_task,
             ev_task,
+            reconcile_task,
             dag_task,
             connect_task,
             resync_watch_task,
@@ -1379,6 +1489,15 @@ impl DarkIrc {
     }
 }
 
+/// Workaround for the chatview hack. This nick is off limits!
+fn sanitize_nick(nick: &str) -> String {
+    if nick == "NOTICE" {
+        "noticer".to_string()
+    } else {
+        nick.to_string()
+    }
+}
+
 pub fn msg_id(privmsg: &Privmsg, timest: u64) -> MessageId {
     let mut hasher = blake3::Hasher::new();
     0u8.encode(&mut hasher).unwrap();
@@ -1392,7 +1511,9 @@ pub fn msg_id(privmsg: &Privmsg, timest: u64) -> MessageId {
 
 #[cfg(test)]
 mod tests {
-    use super::resume_detected;
+    use super::{resume_detected, sanitize_nick, DarkIrc};
+    use crate::ui::chatview::{codec, persist_side_channel, ChatView, MessageId};
+    use kvdb_overlay::Database as KvDb;
 
     #[test]
     fn detects_suspend_from_wall_clock_skew() {
@@ -1402,5 +1523,34 @@ mod tests {
         assert!(!resume_detected(10_000, 6_000));
         // After a suspend, the wall clock jumps far ahead of the monotonic one.
         assert!(resume_detected(3_600_000, 10_000));
+    }
+
+    #[test]
+    fn sanitizes_reserved_notice_nick() {
+        assert_eq!(sanitize_nick("NOTICE"), "noticer");
+        assert_eq!(sanitize_nick("alice"), "alice");
+    }
+
+    /// Reconciliation dedups by `MessageId`, not the `(ts, id)` key: the live
+    /// receive path may rewrite a recent timestamp, changing only the key.
+    #[test]
+    fn stored_ids_ignore_timestamp_correction() {
+        let path = std::env::temp_dir()
+            .join(format!("darkfi-darkirc-reconcile-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let db = KvDb::open_default(&path).unwrap();
+
+        let channel = "#ramen";
+        let original_ts = 1_756_000_000_000;
+        let corrected_ts = original_ts + 5_000;
+        let id = MessageId([b'r'; 32]);
+
+        // The live path persisted the message under its corrected timestamp.
+        persist_side_channel(&db, channel, corrected_ts, &id, "alice", "hi");
+
+        let tree_name = ChatView::tree_name(channel);
+        let ids = DarkIrc::stored_ids(&db, &tree_name);
+        assert!(ids.contains(&id), "id must be found despite the key mismatch");
+        assert_ne!(codec::encode_key(original_ts, &id), codec::encode_key(corrected_ts, &id));
     }
 }
