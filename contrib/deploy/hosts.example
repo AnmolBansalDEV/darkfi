@@ -1,0 +1,10 @@
+# One VPS per line: <ip> <ssh_user> <daemons> [ssh_port]
+# daemons: darkirc, darkfid, or both comma-separated.
+# The user must be root or have passwordless sudo, with your SSH key installed
+# (for password-only VPSes, run ssh-copy-id user@ip once first).
+#
+# Spread hosts across providers and regions; the kit doesn't care where
+# a VPS comes from.
+203.0.113.10   root     darkirc
+198.51.100.20  root     darkirc,darkfid
+192.0.2.30     debian   darkirc   2222
