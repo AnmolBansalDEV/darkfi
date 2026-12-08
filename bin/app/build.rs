@@ -76,8 +76,13 @@ fn main() {
     }
 
     if target_os == "android" {
-        // Since we run this inside a container, we can just hardcore the paths directly
-        println!("cargo:rustc-link-search=/opt/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/");
+        // cargo-quad-apk needs NDK_HOME anyway; the Dockerfile sets it to /opt/android-ndk-r29/
+        println!("cargo:rerun-if-env-changed=NDK_HOME");
+        let ndk = env::var("NDK_HOME").expect("NDK_HOME not set");
+        println!(
+            "cargo:rustc-link-search={}/toolchains/llvm/prebuilt/linux-x86_64/lib/clang/21/lib/linux/",
+            ndk.trim_end_matches('/')
+        );
         match target_arch.as_str() {
             "aarch64" => println!("cargo:rustc-link-lib=static=clang_rt.builtins-aarch64-android"),
             "arm" => println!("cargo:rustc-link-lib=static=clang_rt.builtins-arm-android"),
