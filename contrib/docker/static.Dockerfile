@@ -24,11 +24,23 @@ ARG SQLCIPHER_VER
 RUN apk add --no-cache bash cmake curl file git make gcc g++ linux-headers musl-dev openssl-dev \
       openssl-libs-static tcl-dev zlib-static
 
-# darkfid's build links libclang statically on musl (wasmer and randomx ask
-# bindgen for "static" there), so the static clang and LLVM libraries are needed.
+# On musl, build scripts are linked statically too, so every library libclang
+# needs must be a static archive (ffi, ncursesw, stdc++, z are hard-coded by
+# clang-sys).
 RUN apk add --no-cache clang23-dev clang23-static llvm23-dev llvm23-static \
-      libxml2-static xz-static zlib-static zstd-static
-ENV LLVM_CONFIG_PATH=/usr/lib/llvm23/bin/llvm-config
+      libffi-dev libxml2-static ncurses-static xz-static zlib-static zstd-static
+# clang-sys runs `llvm-config --libs` without --link-static, and Alpine's LLVM
+# defaults to its shared libLLVM. This wrapper forces static mode and adds the
+# system libraries the static LLVM archives depend on, which clang-sys omits.
+RUN printf '%s\n' '#!/bin/sh' \
+      'real=/usr/lib/llvm23/bin/llvm-config' \
+      'case " $* " in' \
+      '  *" --libs "*) echo "$($real --link-static "$@") $($real --link-static --system-libs) -llzma -lz" ;;' \
+      '  *) exec "$real" --link-static "$@" ;;' \
+      'esac' > /usr/local/bin/llvm-config-static \
+    && chmod +x /usr/local/bin/llvm-config-static \
+    && llvm-config-static --libs | grep -q LLVMCore
+ENV LLVM_CONFIG_PATH=/usr/local/bin/llvm-config-static
 
 # arti (Tor) pulls in rusqlite, which links the system SQLite; link it statically.
 RUN apk add --no-cache sqlite-dev sqlite-static
