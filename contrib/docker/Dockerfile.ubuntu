@@ -1,56 +1,57 @@
-# Use: docker build . --pull --no-cache --shm-size=196m -t darkfi:ubuntu -f ./contrib/docker/Dockerfile.ubuntu --build-arg DONT_EXEC_TESTS=1
-#   optionally with: --build-arg OS_VER=20.04 --build-arg RUST_VER=nightly
+# Builds every DarkFi daemon and tool on Ubuntu and ships them in a slim
+# runtime image of the same distro. Useful to check the tree still builds there.
+#
+# Use (from the repo root):
+#   docker build . -f contrib/docker/Dockerfile.ubuntu -t darkfi:ubuntu \
+#     --build-arg DONT_EXEC_TESTS=1 --build-arg COMMITISH=$(git rev-parse --short HEAD)
+# Optional:
+#   --build-arg OS_VER=24.04            another release of the same distro
+#   --platform linux/arm64              ARM build under QEMU emulation (slow).
+#     Register QEMU first: docker run --rm --privileged tonistiigi/binfmt --install arm64
+#
+# The Rust toolchain comes from rust-toolchain.toml and Cargo.lock is used
+# as is, so the image builds exactly what the tree pins.
+# On 24.04 the SQLCipher runtime package is libsqlcipher1, not libsqlcipher2.
 
-ARG RUST_VER=stable              # stable; nightly; 1.77
-ARG OS_VER=22.04                 # 22.04; 20.04
+ARG OS_VER=26.04
 
-FROM ubuntu:${OS_VER} as rust_builder
+FROM docker.io/library/ubuntu:${OS_VER} AS builder
 
-ARG RUST_VER
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates curl git make cmake gcc g++ pkg-config \
+      libasound2-dev libclang-dev libfontconfig1-dev liblzma-dev libssl-dev \
+      libsqlcipher-dev libsqlite3-dev \
+    && rm -rf /var/lib/apt/lists/*
 
-RUN apt-get update && DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC apt-get install -y \
-  build-essential cmake jq wget curl \
-  pkg-config clang libclang-dev llvm-dev libudev-dev libfreetype6-dev \
-  libexpat1-dev curl gcc make libssl-dev fonts-lato libfontconfig-dev \
-  libasound2-dev python3-dev libsqlite3-dev libsqlcipher-dev
-
-RUN curl https://sh.rustup.rs -sSf | bash -s -- -y --default-toolchain "${RUST_VER}"
-
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain none
 ENV PATH="/root/.cargo/bin:${PATH}"
 
-RUN rustup target add wasm32-unknown-unknown
+WORKDIR /opt/darkfi
+COPY rust-toolchain.toml ./
+RUN rustup toolchain install && rustup target add wasm32-unknown-unknown
 
-RUN cargo search whatever # creates .cargo cache
-
-# 2. stage
-FROM rust_builder as builder
-
+COPY . .
+# darkirc embeds the commit hash, which its build.rs reads from git. The build
+# context has no .git, so it comes in as a build arg instead (see Use above).
+ARG COMMITISH=unknown
+ENV COMMITISH=${COMMITISH}
 ARG DONT_EXEC_TESTS
-ARG RUST_VER
+RUN if [ -z "$DONT_EXEC_TESTS" ]; then make test; fi
+RUN make all
+
+FROM docker.io/library/ubuntu:${OS_VER}
+
+RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+      ca-certificates libasound2t64 libfontconfig1 liblzma5 libssl3t64 \
+      libsqlcipher2 libsqlite3-0 \
+    && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /opt/darkfi
+COPY --from=builder /opt/darkfi/zkas /opt/darkfi/darkfid \
+     /opt/darkfi/drk /opt/darkfi/darkirc /opt/darkfi/lilith \
+     /opt/darkfi/taud /opt/darkfi/vanityaddr /opt/darkfi/explorer /opt/darkfi/fud /opt/darkfi/fu \
+     ./
 
-COPY . /opt/darkfi
-
-RUN cargo update
-
-RUN make clean
-
-RUN rm -rf ./target/ zkas proof/*.bin
-
-RUN bash -c "if [ -z \"$DONT_EXEC_TESTS\" ]; then make -j test; fi"
-
-RUN bash -c 'make -j all'
-
-# 3. stage
-FROM ubuntu:${OS_VER}
-
-RUN apt-get -y update && apt-get install -y openssl fonts-lato libout123-0 libmpg123-0 libasound2 libsqlite3-0 \
-  && apt-get clean && rm -rf /var/lib/apt/lists/*
-
-WORKDIR /opt/darkfi
-
-COPY --from=builder /opt/darkfi/drk /opt/darkfi/darkfid  \
-   /opt/darkfi/darkirc \
-   /opt/darkfi/zkas /opt/darkfi/vanityaddr \
-   /opt/darkfi/taud  ./
+# Fail the build if any binary is missing a shared library.
+RUN ! ldd ./* | grep 'not found'

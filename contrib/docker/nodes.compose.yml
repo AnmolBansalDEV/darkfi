@@ -1,0 +1,40 @@
+# darkfid and darkirc with Docker Compose. Run one or both:
+#
+#   docker compose -f contrib/docker/nodes.compose.yml up -d --build darkirc
+#   docker compose -f contrib/docker/nodes.compose.yml up -d --build
+#   docker compose -f contrib/docker/nodes.compose.yml logs -f
+#
+# Both bind their client ports (JSON-RPC, IRC) to the host's loopback only:
+# neither has authentication. P2P is outbound-only; for public nodes, see
+# contrib/deploy. darkfid defaults to testnet; for mainnet, change its
+# `command` to ["--network", "mainnet"] and the port to 127.0.0.1:8345:8345.
+
+name: darkfi
+
+services:
+  darkfid:
+    build:
+      context: ../..
+      dockerfile: contrib/docker/darkfid.Dockerfile
+    image: darkfi/darkfid
+    command: ["--network", "testnet"]
+    restart: unless-stopped
+    volumes:
+      - darkfid-data:/home/darkfi/.local/share/darkfi
+    ports:
+      - "127.0.0.1:18345:18345"
+
+  darkirc:
+    build:
+      context: ../..
+      dockerfile: contrib/docker/darkirc.Dockerfile
+    image: darkfi/darkirc
+    restart: unless-stopped
+    volumes:
+      - darkirc-data:/home/darkfi/.local/share/darkfi
+    ports:
+      - "127.0.0.1:6667:6667"
+
+volumes:
+  darkfid-data:
+  darkirc-data:
