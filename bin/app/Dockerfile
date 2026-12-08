@@ -50,8 +50,12 @@ RUN git clone https://github.com/narodnik/cargo-quad-apk cargo-apk
 # For deterministic builds, we want a deterministic toolchain
 #RUN cd /root/cargo-apk && git checkout f3b865610b79a2b1b9d2b90600c36390a9e19569
 
+# Its Cargo.lock pins openssl-sys 0.9.107, which rejects the OpenSSL 4 that
+# Arch now ships. 0.9.118 supports it.
+RUN cd /root/cargo-apk && cargo update -p openssl-sys
+
 # Install binary
-RUN cargo install --path /root/cargo-apk
+RUN cargo install --locked --path /root/cargo-apk
 
 # Add build-tools to PATH, for apksigner
 ENV PATH="/opt/android-sdk-linux/build-tools/36.0.0-rc5/:${PATH}"

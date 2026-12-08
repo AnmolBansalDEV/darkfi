@@ -105,7 +105,9 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo sh contrib/dependency_setup.sh
-          sudo apt-get install -y wget clang lld ninja-build nasm gcc-mingw-w64-x86-64 nsis zip
+          # The MSVC headers cargo-xwin downloads need clang 19+; Ubuntu 24.04's default is 18.
+          sudo apt-get install -y wget clang-19 lld-19 llvm-19 ninja-build nasm gcc-mingw-w64-x86-64 nsis zip
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
           rustup target add x86_64-pc-windows-msvc
           rustup component add llvm-tools
           cargo install --locked cargo-xwin
@@ -120,7 +122,7 @@ jobs:
 
   app-macos:
     if: ${{ !contains(github.event.head_commit.message, '[only') || contains(github.event.head_commit.message, 'app-macos') }}
-    runs-on: macos-15
+    runs-on: macos-latest
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
