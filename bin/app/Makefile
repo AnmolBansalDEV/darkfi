@@ -3,6 +3,9 @@
 # Cargo binary
 CARGO = cargo
 
+# Container engine for the Android build
+CONTAINER = podman
+
 RELEASE_APK = target/android-artifacts/release/apk/darkfi-app.apk
 DEBUG_APK = target/android-artifacts/debug/apk/darkfi-app.apk
 
@@ -45,8 +48,13 @@ linux: build-release
 win64-msvc: $(SRC) $(PROOFS_BIN) fonts assets/forest_1920x1080.ivf
 	PATH="$(shell pwd)/release/win:$$PATH" $(CARGO) xwin build --no-default-features --release --target x86_64-pc-windows-msvc $(RELEASE_FEATURES)
 	-mv target/x86_64-pc-windows-msvc/release/darkfi-app.exe .
-android: $(SRC) $(PROOFS_BIN) fonts assets/forest_720x1280.mp4
-	podman run -v $(shell pwd)/../../:/root/darkfi -w /root/darkfi/bin/app/ -t apk cargo quad-apk build --no-default-features --release $(RELEASE_FEATURES)
+android: android-prep
+	$(CONTAINER) run -v $(shell pwd)/../../:/root/darkfi -w /root/darkfi/bin/app/ -t apk $(MAKE) android-build
+# Everything the APK build needs from outside the Android container
+android-prep: $(SRC) $(PROOFS_BIN) fonts assets/forest_720x1280.mp4
+# Runs inside the Android container (see Dockerfile)
+android-build:
+	cargo quad-apk build --no-default-features --release $(RELEASE_FEATURES)
 	-mv $(RELEASE_APK) darkfi-app.apk
 
 build-release: $(SRC) $(PROOFS_BIN) fonts assets/forest_1920x1080.ivf
