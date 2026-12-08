@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
+          sudo apt-get update
           sudo sh contrib/dependency_setup.sh
           sudo wget -q -O /usr/local/bin/appimagetool \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
@@ -57,6 +58,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
+          sudo apt-get update
           sudo sh contrib/dependency_setup.sh
           # The MSVC headers cargo-xwin downloads need clang 19+; Ubuntu 24.04 defaults to 18.
           sudo apt-get install -y clang-19 lld-19 llvm-19 ninja-build nasm gcc-mingw-w64-x86-64 nsis zip
@@ -92,6 +94,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install dependencies
         run: |
+          sudo apt-get update
           sudo sh contrib/dependency_setup.sh
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           ndk="$("$sdkmanager" --list 2>/dev/null | grep -o 'ndk;29\.[0-9.]*' | sort -V | tail -1)"
