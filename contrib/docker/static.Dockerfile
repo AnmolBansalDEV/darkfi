@@ -2,15 +2,21 @@
 # shared libraries needed.
 #
 # Use (from the repo root):
-#   docker build . --shm-size=196m -f contrib/docker/static.Dockerfile -o static-bins
+#   docker build . --shm-size=196m -f contrib/docker/static.Dockerfile -o static-bins \
+#     --build-arg COMMITISH=$(git rev-parse --short HEAD)
 # Optional: --build-arg BINS="darkirc lilith" to pick which binaries to build.
 # The binaries end up in ./static-bins.
+#
+# Known issue: musl builds of anything that pulls in wasmer or randomx (darkfid,
+# and darkirc via the darkfi crate) currently fail. On musl both ask bindgen for
+# its "static" feature while bindgen's defaults enable "runtime", and clang-sys
+# refuses both at once. That needs a dependency feature fix, not a Dockerfile one.
 
 ARG ALPINE_VER=3.25
 # Alpine has no static SQLCipher package, so it is built from source. 4.6.1 is
 # what Debian 13 and Alpine 3.25 ship; 4.7+ moved to a new build system.
 ARG SQLCIPHER_VER=4.6.1
-ARG BINS="darkfid darkirc lilith taud"
+ARG BINS="darkirc lilith taud"
 
 FROM docker.io/library/alpine:${ALPINE_VER} AS builder
 
@@ -40,6 +46,10 @@ FROM builder AS rust_builder
 
 ARG BINS
 COPY . .
+# darkirc embeds the commit hash, which its build.rs reads from git. The build
+# context has no .git, so it comes in as a build arg instead (see Use above).
+ARG COMMITISH=unknown
+ENV COMMITISH=${COMMITISH}
 # Enable only the static-linking RUSTFLAGS line of the Makefile. Uncommenting
 # every RUSTFLAGS line would let the later target_cpu=native one win, which
 # gives neither static nor portable binaries.

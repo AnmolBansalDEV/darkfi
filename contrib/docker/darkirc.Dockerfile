@@ -3,7 +3,8 @@
 # darkirc (DarkFi's p2p IRC daemon) container image.
 #
 # Build (from the repo root):
-#   docker build . -t darkfi/darkirc -f ./contrib/docker/darkirc.Dockerfile
+#   docker build . -t darkfi/darkirc -f ./contrib/docker/darkirc.Dockerfile \
+#     --build-arg COMMITISH=$(git rev-parse --short HEAD)
 #
 # Run (history and keys persisted in the `darkirc-data` volume), then point
 # an IRC client at 127.0.0.1:6667:
@@ -41,6 +42,10 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 
 WORKDIR /opt/darkfi
 COPY . .
+# darkirc embeds the commit hash, which its build.rs reads from git. The build
+# context has no .git, so it comes in as a build arg instead (see Use above).
+ARG COMMITISH=unknown
+ENV COMMITISH=${COMMITISH}
 
 # Lower if rustc gets OOM-killed (e.g. --build-arg CARGO_BUILD_JOBS=2).
 ARG CARGO_BUILD_JOBS

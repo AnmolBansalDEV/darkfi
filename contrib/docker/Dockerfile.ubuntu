@@ -3,7 +3,7 @@
 #
 # Use (from the repo root):
 #   docker build . -f contrib/docker/Dockerfile.ubuntu -t darkfi:ubuntu \
-#     --build-arg DONT_EXEC_TESTS=1
+#     --build-arg DONT_EXEC_TESTS=1 --build-arg COMMITISH=$(git rev-parse --short HEAD)
 # Optional:
 #   --build-arg OS_VER=24.04            another release of the same distro
 #   --platform linux/arm64              ARM build under QEMU emulation (slow).
@@ -32,6 +32,10 @@ COPY rust-toolchain.toml ./
 RUN rustup toolchain install && rustup target add wasm32-unknown-unknown
 
 COPY . .
+# darkirc embeds the commit hash, which its build.rs reads from git. The build
+# context has no .git, so it comes in as a build arg instead (see Use above).
+ARG COMMITISH=unknown
+ENV COMMITISH=${COMMITISH}
 ARG DONT_EXEC_TESTS
 RUN if [ -z "$DONT_EXEC_TESTS" ]; then make test; fi
 RUN make all
