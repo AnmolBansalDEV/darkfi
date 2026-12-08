@@ -1,0 +1,29 @@
+name: Docker images
+
+# Test harness for contrib/docker on a fork: builds every image once.
+on:
+  push:
+    branches: [docker-refresh]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [debian, ubuntu, fedora, almalinux, alpine, static, darkfid, darkirc]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          case "${{ matrix.image }}" in
+            static)          docker build . --shm-size=196m -f contrib/docker/static.Dockerfile -o static-bins && ls -l static-bins && file static-bins/* ;;
+            darkfid|darkirc) docker build . -f contrib/docker/${{ matrix.image }}.Dockerfile -t darkfi/${{ matrix.image }} && docker run --rm --entrypoint ${{ matrix.image }} darkfi/${{ matrix.image }} --version ;;
+            *)               docker build . -f contrib/docker/Dockerfile.${{ matrix.image }} -t darkfi:${{ matrix.image }} --build-arg DONT_EXEC_TESTS=1 && docker run --rm darkfi:${{ matrix.image }} ./darkfid --version ;;
+          esac
