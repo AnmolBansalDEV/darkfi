@@ -3,7 +3,7 @@
 # except app-macos, which runs natively on a Mac.
 #
 # Usage: contrib/release/build.sh <target>...
-# Targets: darkfid app-linux app-windows app-android app-macos all
+# Targets: darkfid darkirc lilith app-linux app-windows app-android app-macos all
 # Output:  target/dist/, one file per artifact plus a .sha256 next to it.
 #
 # Env: CONTAINER=podman|docker  (default: podman if installed)
@@ -55,7 +55,7 @@ build_android() {
 
 build_target() {
 	case "$1" in
-	darkfid)     builder_image && run_builder contrib/release/build-darkfid.sh ;;
+	darkfid|darkirc|lilith) builder_image && run_builder contrib/release/build-daemon.sh "$1" ;;
 	app-linux)   builder_image && run_builder contrib/release/build-app-linux.sh ;;
 	app-windows) builder_image && run_builder contrib/release/build-app-windows.sh ;;
 	app-android) builder_image && build_android ;;
@@ -68,7 +68,7 @@ build_target() {
 
 [ $# -gt 0 ] || { sed -n '2,11p' "$0"; exit 1; }
 targets=("$@")
-[ "$1" = all ] && targets=(darkfid app-linux app-windows app-android)
+[ "$1" = all ] && targets=(darkfid darkirc lilith app-linux app-windows app-android)
 
 for t in "${targets[@]}"; do
 	echo "==> $t ($RELEASE_VERSION, $ENGINE)"
