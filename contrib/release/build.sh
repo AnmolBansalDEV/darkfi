@@ -18,17 +18,17 @@ BUILDER=darkfi-release-builder
 APK_BUILDER=darkfi-apk-builder
 CACHE=darkfi-release-cache
 
-# Worktrees keep .git outside the tree, so resolve the version on the host.
+# Worktrees keep .git outside the tree, so resolve the version and the commit
+# (darkirc embeds it, see bin/darkirc/build.rs) on the host.
 export RELEASE_VERSION="${RELEASE_VERSION:-$(git describe --tags --match 'v[0-9]*' --always --dirty)}"
+export COMMITISH="${COMMITISH:-$(git rev-parse --short HEAD)}"
 
 # Run as the calling user, so build outputs in the tree stay owned by them.
-as_user() {
-	if [ "$ENGINE" = podman ]; then echo --userns=keep-id; else echo --user "$(id -u):$(id -g)"; fi
-}
+if [ "$ENGINE" = podman ]; then AS_USER=(--userns=keep-id); else AS_USER=(--user "$(id -u):$(id -g)"); fi
 
 run_builder() {
-	"$ENGINE" run --rm $(as_user) -v "$ROOT:/src" -w /src -v "$CACHE:/cache" \
-		-e RELEASE_VERSION "$BUILDER" "$@"
+	"$ENGINE" run --rm "${AS_USER[@]}" -v "$ROOT:/src" -w /src -v "$CACHE:/cache" \
+		-e RELEASE_VERSION -e COMMITISH "$BUILDER" "$@"
 }
 
 builder_image() {
@@ -45,7 +45,7 @@ build_android() {
 	# hand the outputs back afterwards.
 	local fix_owner=true
 	[ "$ENGINE" = docker ] && fix_owner="chown -R $(id -u):$(id -g) target darkfi-app.apk"
-	"$ENGINE" run --rm -v "$ROOT:/root/darkfi" -w /root/darkfi/bin/app "$APK_BUILDER" \
+	"$ENGINE" run --rm -v "$ROOT:/root/darkfi" -w /root/darkfi/bin/app -e COMMITISH "$APK_BUILDER" \
 		sh -c "make android-build && $fix_owner"
 	mkdir -p target/dist
 	local apk="target/dist/darkfi-app-${RELEASE_VERSION}-android.apk"
