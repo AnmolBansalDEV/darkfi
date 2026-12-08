@@ -30,6 +30,10 @@ RUN apk add --no-cache clang23-dev clang23-static llvm23-dev llvm23-static \
       libxml2-static xz-static zlib-static zstd-static
 ENV LLVM_CONFIG_PATH=/usr/lib/llvm23/bin/llvm-config
 
+# arti (Tor) pulls in rusqlite, which links the system SQLite; link it statically.
+RUN apk add --no-cache sqlite-dev sqlite-static
+ENV SQLITE3_STATIC=1
+
 RUN curl -fsSL -o sqlcipher.tar.gz \
         https://github.com/sqlcipher/sqlcipher/archive/refs/tags/v${SQLCIPHER_VER}.tar.gz \
     && tar xf sqlcipher.tar.gz && rm sqlcipher.tar.gz \
