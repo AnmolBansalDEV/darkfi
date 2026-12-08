@@ -7,10 +7,9 @@
 # Optional: --build-arg BINS="darkirc lilith" to pick which binaries to build.
 # The binaries end up in ./static-bins.
 #
-# Known issue: musl builds of anything that pulls in wasmer or randomx (darkfid,
-# and darkirc via the darkfi crate) currently fail. On musl both ask bindgen for
-# its "static" feature while bindgen's defaults enable "runtime", and clang-sys
-# refuses both at once. That needs a dependency feature fix, not a Dockerfile one.
+# darkfid on musl needs DarkFi's RandomX with the cfg(target_env = "musl") fix
+# in its Cargo.toml; with the old cfg(target = ...) line, randomx and wasmer
+# ask bindgen for conflicting features and clang-sys refuses to build.
 
 ARG ALPINE_VER=3.25
 # Alpine has no static SQLCipher package, so it is built from source. 4.6.1 is
@@ -22,8 +21,14 @@ FROM docker.io/library/alpine:${ALPINE_VER} AS builder
 
 ARG SQLCIPHER_VER
 
-RUN apk add --no-cache bash curl file git make gcc musl-dev openssl-dev \
+RUN apk add --no-cache bash cmake curl file git make gcc g++ linux-headers musl-dev openssl-dev \
       openssl-libs-static tcl-dev zlib-static
+
+# darkfid's build links libclang statically on musl (wasmer and randomx ask
+# bindgen for "static" there), so the static clang and LLVM libraries are needed.
+RUN apk add --no-cache clang23-dev clang23-static llvm23-dev llvm23-static \
+      libxml2-static xz-static zlib-static zstd-static
+ENV LLVM_CONFIG_PATH=/usr/lib/llvm23/bin/llvm-config
 
 RUN curl -fsSL -o sqlcipher.tar.gz \
         https://github.com/sqlcipher/sqlcipher/archive/refs/tags/v${SQLCIPHER_VER}.tar.gz \
