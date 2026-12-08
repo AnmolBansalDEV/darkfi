@@ -1,0 +1,174 @@
+name: App builds
+
+# Builds the app for Linux, Windows, Android and macOS with the bin/app Makefile
+# targets and release scripts. Run it from the Actions tab, or push a v* tag
+# to also draft a release with the files and their checksums.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+# A newer run on the same ref cancels the older one.
+concurrency:
+  group: app-builds-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('dev-{0}', github.run_number) }}
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo sh contrib/dependency_setup.sh
+          sudo wget -q -O /usr/local/bin/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          sudo chmod +x /usr/local/bin/appimagetool
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bin/app
+      - run: make -C bin/app linux
+      - name: Package
+        working-directory: bin/app/release/linux
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: 1
+        run: |
+          ./make-appimage.sh
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          mv DarkFi-*.AppImage "$GITHUB_WORKSPACE/dist/darkfi-app-$VERSION-linux-x86_64.AppImage"
+      - name: Checksum
+        working-directory: dist
+        run: for f in *; do sha256sum "$f" > "$f.sha256"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-linux
+          path: dist/*
+
+  windows:
+    # Cross-built on Linux with cargo-xwin, as in bin/app/README.md.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo sh contrib/dependency_setup.sh
+          # The MSVC headers cargo-xwin downloads need clang 19+; Ubuntu 24.04 defaults to 18.
+          sudo apt-get install -y clang-19 lld-19 llvm-19 ninja-build nasm gcc-mingw-w64-x86-64 nsis zip
+          echo /usr/lib/llvm-19/bin >> "$GITHUB_PATH"
+          rustup target add x86_64-pc-windows-msvc
+          rustup component add llvm-tools
+          cargo install --locked cargo-xwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bin/app
+      - run: make -C bin/app win64-msvc
+      - name: Package
+        working-directory: bin/app/release/win
+        run: |
+          ./package.sh
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          mv darkfi-*.zip "$GITHUB_WORKSPACE/dist/darkfi-app-$VERSION-win64.zip"
+          mv darkfi-win64-*-installer.exe "$GITHUB_WORKSPACE/dist/darkfi-app-$VERSION-win64-installer.exe"
+      - name: Checksum
+        working-directory: dist
+        run: for f in *; do sha256sum "$f" > "$f.sha256"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-windows
+          path: dist/*
+
+  android:
+    # Same toolchain as bin/app/Dockerfile (SDK 36, NDK r29, JDK 17,
+    # cargo-quad-apk), installed on the runner, which already ships the
+    # Android SDK and JDK 17.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sudo sh contrib/dependency_setup.sh
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          ndk="$("$sdkmanager" --list 2>/dev/null | grep -o 'ndk;29\.[0-9.]*' | sort -V | tail -1)"
+          yes | "$sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "$ndk" > /dev/null
+          {
+            echo "NDK_HOME=$ANDROID_HOME/ndk/${ndk#ndk;}"
+            echo "JAVA_HOME=$JAVA_HOME_17_X64"
+          } >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/build-tools/36.0.0" >> "$GITHUB_PATH"
+          rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android
+          cargo install --locked --git https://github.com/narodnik/cargo-quad-apk
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bin/app
+      # compile-apk builds on the host instead of in the podman image; give it
+      # the release feature set instead of the dev one.
+      - name: Build
+        run: |
+          # shellcheck disable=SC2016 # make, not the shell, expands $(RELEASE_FEATURES)
+          make -C bin/app compile-apk 'DEV_FEATURES=$(RELEASE_FEATURES)'
+      - name: Package
+        run: |
+          mkdir -p dist
+          mv bin/app/darkfi-app.apk "dist/darkfi-app-$VERSION-android.apk"
+      - name: Checksum
+        working-directory: dist
+        run: for f in *; do sha256sum "$f" > "$f.sha256"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-android
+          path: dist/*
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install dependencies
+        run: |
+          sh contrib/dependency_setup.sh
+          brew install zig wget
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo install --locked cargo-zigbuild
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: bin/app
+      - run: make -C bin/app macos
+      - name: Package
+        working-directory: bin/app/release/macos
+        run: |
+          ./make-app.sh
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          mv darkfi.dmg "$GITHUB_WORKSPACE/dist/darkfi-app-$VERSION-macos.dmg"
+      - name: Checksum
+        working-directory: dist
+        run: for f in *; do shasum -a 256 "$f" > "$f.sha256"; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: app-macos
+          path: dist/*
+
+  release:
+    # Tags only. Drafted, so a maintainer checks it before it goes public.
+    if: github.ref_type == 'tag'
+    needs: [linux, windows, android, macos]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Draft release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat ./*.sha256 > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" \
+            --draft --title "$GITHUB_REF_NAME" --notes "Unsigned builds. Verify with SHA256SUMS."
