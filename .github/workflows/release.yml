@@ -3,6 +3,8 @@ name: Release builds
 # Builds darkfid and the app for every platform. The build steps live in
 # contrib/release/*.sh so they can run on any CI or by hand; this file only
 # sets up each runner and calls them. A tag push also publishes a release.
+# While iterating, put "[only <job>]" in the commit message to run just that
+# job, e.g. "[only app-macos app-windows]". Tag builds should not use it.
 on:
   push:
     tags: ["v*"]
@@ -17,6 +19,7 @@ env:
 
 jobs:
   darkfid-linux:
+    if: ${{ !contains(github.event.head_commit.message, '[only') || contains(github.event.head_commit.message, 'darkfid-linux') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -38,6 +41,7 @@ jobs:
           path: target/dist/*
 
   app-linux:
+    if: ${{ !contains(github.event.head_commit.message, '[only') || contains(github.event.head_commit.message, 'app-linux') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -67,6 +71,7 @@ jobs:
           path: target/dist/*
 
   app-android:
+    if: ${{ !contains(github.event.head_commit.message, '[only') || contains(github.event.head_commit.message, 'app-android') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -87,6 +92,7 @@ jobs:
           path: target/dist/*
 
   app-windows:
+    if: ${{ !contains(github.event.head_commit.message, '[only') || contains(github.event.head_commit.message, 'app-windows') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 150
     steps:
@@ -113,7 +119,8 @@ jobs:
           path: target/dist/*
 
   app-macos:
-    runs-on: macos-14
+    if: ${{ !contains(github.event.head_commit.message, '[only') || contains(github.event.head_commit.message, 'app-macos') }}
+    runs-on: macos-15
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
