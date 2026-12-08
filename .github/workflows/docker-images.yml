@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        image: [debian, ubuntu, fedora, almalinux, alpine, static, darkfid, darkirc]
+        image: [alpine, static]
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     steps:
@@ -23,7 +23,7 @@ jobs:
       - name: Build
         run: |
           case "${{ matrix.image }}" in
-            static)          docker build . --shm-size=196m -f contrib/docker/static.Dockerfile -o static-bins --build-arg COMMITISH=$(git rev-parse --short HEAD) && ls -l static-bins && file static-bins/* ;;
+            static)          docker build . --shm-size=196m -f contrib/docker/static.Dockerfile -o static-bins --build-arg COMMITISH=$(git rev-parse --short HEAD) --build-arg BINS="darkfid darkirc lilith taud" && ls -l static-bins && file static-bins/* ;;
             darkfid|darkirc) docker build . -f contrib/docker/${{ matrix.image }}.Dockerfile -t darkfi/${{ matrix.image }} --build-arg COMMITISH=$(git rev-parse --short HEAD) && docker run --rm --entrypoint ${{ matrix.image }} darkfi/${{ matrix.image }} --version ;;
             *)               docker build . -f contrib/docker/Dockerfile.${{ matrix.image }} -t darkfi:${{ matrix.image }} --build-arg DONT_EXEC_TESTS=1 --build-arg COMMITISH=$(git rev-parse --short HEAD) && docker run --rm darkfi:${{ matrix.image }} ./darkfid --version ;;
           esac

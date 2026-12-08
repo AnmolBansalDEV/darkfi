@@ -1,0 +1,3 @@
+# Fork-only test: use DarkFi RandomX with the musl cfg fix until upstream has it.
+[patch."https://git.dark.fi/darkrenaissance/RandomX"]
+randomx = { path = "contrib/.ci-randomx" }
