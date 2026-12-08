@@ -39,7 +39,10 @@ RUN printf '%s\n' '#!/bin/sh' \
       '  *) exec "$real" --link-static "$@" ;;' \
       'esac' > /usr/local/bin/llvm-config-static \
     && chmod +x /usr/local/bin/llvm-config-static \
-    && llvm-config-static --libs | grep -q LLVMCore
+    && llvm-config-static --libs | grep -q LLVMCore \
+    && for l in rt dl m z zstd xml2 lzma; do ln -sf "/usr/lib/lib$l.a" /usr/lib/llvm23/lib/; done
+# rustc looks for static libraries only in the -L paths clang-sys passes (the
+# LLVM libdir), so the system archives are linked in there above.
 ENV LLVM_CONFIG_PATH=/usr/local/bin/llvm-config-static
 
 # arti (Tor) pulls in rusqlite, which links the system SQLite; link it statically.
