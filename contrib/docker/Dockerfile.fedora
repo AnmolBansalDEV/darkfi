@@ -1,58 +1,49 @@
-# Use: docker build . --pull --no-cache --shm-size=196m -t darkfi:fedora -f ./contrib/docker/Dockerfile.fedora --build-arg DONT_EXEC_TESTS=1
-#   optionally with: --build-arg OS_VER=fedora:37 --build-arg RUST_VER=nightly
+# Builds every DarkFi daemon and tool on Fedora and ships them in a slim
+# runtime image of the same distro. Useful to check the tree still builds there.
+#
+# Use (from the repo root):
+#   docker build . -f contrib/docker/Dockerfile.fedora -t darkfi:fedora \
+#     --build-arg DONT_EXEC_TESTS=1
+# Optional:
+#   --build-arg OS_VER=44               another release of the same distro
+#   --platform linux/arm64              ARM build under QEMU emulation (slow).
+#     Register QEMU first: docker run --rm --privileged tonistiigi/binfmt --install arm64
+#
+# The Rust toolchain comes from rust-toolchain.toml and Cargo.lock is used
+# as is, so the image builds exactly what the tree pins.
 
-ARG RUST_VER=stable              # stable; nightly; 1.77
-ARG OS_VER=fedora:38             # fedora:38; fedora:37
+ARG OS_VER=45
 
-FROM ${OS_VER} as rust_builder
+FROM docker.io/library/fedora:${OS_VER} AS builder
 
-ARG RUST_VER
+RUN dnf -y install curl git make cmake gcc gcc-c++ pkg-config findutils \
+      alsa-lib-devel clang-devel fontconfig-devel openssl-devel \
+      perl-FindBin perl-File-Compare sqlcipher-devel sqlite-devel xz-devel \
+    && dnf clean all
 
-RUN dnf -y install gcc gcc-c++ kernel-headers cmake jq wget \
-  pkg-config clang clang-libs llvm-libs \
-  openssl-devel findutils fontconfig-devel \
-  lato-fonts alsa-lib-devel python3-devel \
-  perl-FindBin perl-File-Compare perl-lib sqlite-devel \
-  perl-interpreter sqlcipher-devel
-
-RUN curl https://sh.rustup.rs -sSf | bash -s -- -y --default-toolchain "${RUST_VER}"
-
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain none
 ENV PATH="/root/.cargo/bin:${PATH}"
 
-RUN rustup target add wasm32-unknown-unknown
+WORKDIR /opt/darkfi
+COPY rust-toolchain.toml ./
+RUN rustup toolchain install && rustup target add wasm32-unknown-unknown
 
-RUN cargo search whatever  # creates .cargo cache
-
-# 2. stage
-FROM rust_builder as builder
-
+COPY . .
 ARG DONT_EXEC_TESTS
-ARG RUST_VER
+RUN if [ -z "$DONT_EXEC_TESTS" ]; then make test; fi
+RUN make all
+
+FROM docker.io/library/fedora:${OS_VER}
+
+RUN dnf -y install alsa-lib fontconfig openssl-libs sqlcipher sqlite-libs xz-libs \
+    && dnf clean all
 
 WORKDIR /opt/darkfi
+COPY --from=builder /opt/darkfi/zkas /opt/darkfi/darkfid \
+     /opt/darkfi/drk /opt/darkfi/darkirc /opt/darkfi/lilith \
+     /opt/darkfi/taud /opt/darkfi/vanityaddr /opt/darkfi/explorer /opt/darkfi/fud /opt/darkfi/fu \
+     ./
 
-COPY . /opt/darkfi
-
-RUN cargo update
-
-RUN make clean
-
-RUN rm -rf ./target/ zkas proof/*.bin
-
-RUN bash -c "if [ -z \"$DONT_EXEC_TESTS\" ]; then make -j test; fi"
-
-RUN bash -c 'make -j all'
-
-# 3. stage
-FROM ${OS_VER}
-
-RUN dnf -y install openssl lato-fonts alsa-lib \
-  && dnf clean all \
-  && rm -rf /var/cache/dnf
-
-WORKDIR /opt/darkfi
-
-COPY --from=builder /opt/darkfi/drk /opt/darkfi/darkfid  \
-   /opt/darkfi/darkirc \
-   /opt/darkfi/zkas /opt/darkfi/vanityaddr \
-   /opt/darkfi/taud   ./
+# Fail the build if any binary is missing a shared library.
+RUN ! ldd ./* | grep 'not found'

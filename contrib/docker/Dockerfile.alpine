@@ -1,60 +1,51 @@
-# Use: docker build . --pull --no-cache --shm-size=196m -t darkfi:alpine -f ./contrib/docker/Dockerfile.alpine --build-arg DONT_EXEC_TESTS=1
-#   optionally with: --build-arg ALPINE_VER=3.18 --build-arg RUST_VER=nightly
+# Builds every DarkFi daemon and tool on Alpine and ships them in a slim
+# runtime image of the same distro. Useful to check the tree still builds there.
+#
+# Use (from the repo root):
+#   docker build . -f contrib/docker/Dockerfile.alpine -t darkfi:alpine \
+#     --build-arg DONT_EXEC_TESTS=1
+# Optional:
+#   --build-arg OS_VER=3.24             another release of the same distro
+#   --platform linux/arm64              ARM build under QEMU emulation (slow).
+#     Register QEMU first: docker run --rm --privileged tonistiigi/binfmt --install arm64
+#
+# The Rust toolchain comes from rust-toolchain.toml and Cargo.lock is used
+# as is, so the image builds exactly what the tree pins.
 
-ARG RUST_VER=nightly-2025-04-10  # 1.72 nightly stable
-ARG ALPINE_VER=3.18              # 3.17
+ARG OS_VER=3.25
 
-FROM alpine:${ALPINE_VER} as rust_builder
+FROM docker.io/library/alpine:${OS_VER} AS builder
 
-ARG RUST_VER
-ARG ALPINE_VER
+RUN apk add --no-cache bash curl git make cmake gcc g++ musl-dev pkgconf \
+      linux-headers perl alsa-lib-dev clang-dev fontconfig-dev openssl-dev \
+      sqlcipher-dev sqlite-dev xz-dev
 
-RUN apk update
+# Link against musl dynamically; static musl breaks proc-macros.
+ENV RUSTFLAGS="-C target-feature=-crt-static"
 
-RUN apk add cmake jq wget clang curl gcc make llvm-dev \
-  openssl-dev expat-dev freetype-dev libudev-zero-dev \
-  libgudev-dev pkgconf clang-dev fontconfig-dev bash \
-  ttf-opensans musl-dev alsa-lib-dev python3-dev perl sqlite-dev
-
-RUN curl https://sh.rustup.rs -sSf | bash -s -- -y --default-toolchain "${RUST_VER}" --default-host $(uname -m)-unknown-linux-musl
-
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain none
 ENV PATH="/root/.cargo/bin:${PATH}"
 
-RUN rustup target add wasm32-unknown-unknown
+WORKDIR /opt/darkfi
+COPY rust-toolchain.toml ./
+RUN rustup toolchain install && rustup target add wasm32-unknown-unknown
 
-RUN cargo search whatever  # creates .cargo cache
-
-# 2. stage
-FROM rust_builder as builder
-
+COPY . .
 ARG DONT_EXEC_TESTS
-ARG RUST_VER
+RUN if [ -z "$DONT_EXEC_TESTS" ]; then make test; fi
+RUN make all
+
+FROM docker.io/library/alpine:${OS_VER}
+
+RUN apk add --no-cache ca-certificates alsa-lib fontconfig libgcc libssl3 \
+      libstdc++ sqlcipher-libs sqlite-libs xz-libs
 
 WORKDIR /opt/darkfi
+COPY --from=builder /opt/darkfi/zkas /opt/darkfi/darkfid \
+     /opt/darkfi/drk /opt/darkfi/darkirc /opt/darkfi/lilith \
+     /opt/darkfi/taud /opt/darkfi/vanityaddr /opt/darkfi/explorer /opt/darkfi/fud /opt/darkfi/fu \
+     ./
 
-COPY . ./
-
-ARG RUSTFLAGS="-C target-feature=-crt-static"
-
-RUN cargo update
-
-RUN make clean
-
-RUN rm -rf ./target/ zkas proof/*.bin
-
-RUN bash -c "if [ -z \"$DONT_EXEC_TESTS\" ]; then make -j test; fi"
-
-RUN bash -c 'make -j all'
-
-# 3. stage
-FROM alpine:${ALPINE_VER}
-
-RUN apk add --no-cache openssl ttf-opensans libgcc alsa-lib sqlite-libs
-
-WORKDIR /opt/darkfi
-
-
-COPY --from=builder /opt/darkfi/drk /opt/darkfi/darkfid  \
-   /opt/darkfi/darkirc /opt/darkfi/faucetd \
-   /opt/darkfi/zkas /opt/darkfi/vanityaddr \
-   /opt/darkfi/tau /opt/darkfi/taud   ./
+# Fail the build if any binary is missing a shared library.
+RUN ! ldd ./* | grep 'not found'

@@ -1,61 +1,57 @@
-# Usage(on repo root folder):
-#   docker build . --pull --no-cache --shm-size=196m -t darkfi:static -f ./contrib/docker/static.Dockerfile -o static-bins
-# Optionally, add arguments like: --build-arg BINS=darkirc
-# If you want to keep building using the same builder, remove --no-cache option.
+# Builds fully static (musl) binaries that run on any x86_64 Linux, with no
+# shared libraries needed.
+#
+# Use (from the repo root):
+#   docker build . --shm-size=196m -f contrib/docker/static.Dockerfile -o static-bins
+# Optional: --build-arg BINS="darkirc lilith" to pick which binaries to build.
+# The binaries end up in ./static-bins.
 
-# Arguments configuration
-ARG ALPINE_VER=edge
-ARG SQLCIPHER_VER=4.5.5
-ARG RUST_VER=nightly
-#TODO: only darkirc, taud and lilith has been tested, have to check rest binaries to add deps.
-ARG BINS="darkirc taud lilith"
+ARG ALPINE_VER=3.25
+# Alpine has no static SQLCipher package, so it is built from source. 4.6.1 is
+# what Debian 13 and Alpine 3.25 ship; 4.7+ moved to a new build system.
+ARG SQLCIPHER_VER=4.6.1
+ARG BINS="darkfid darkirc lilith taud"
 
-# Environment setup
-FROM alpine:${ALPINE_VER} as builder
+FROM docker.io/library/alpine:${ALPINE_VER} AS builder
 
-## Arguments import
 ARG SQLCIPHER_VER
-ARG RUST_VER
-ARG BINS
 
-## Install system dependencies
-RUN apk update
-RUN apk add rustup git musl-dev make gcc openssl-dev openssl-libs-static tcl-dev zlib-static
+RUN apk add --no-cache bash curl file git make gcc musl-dev openssl-dev \
+      openssl-libs-static tcl-dev zlib-static
 
-## Setup SQLCipher
-RUN wget -O sqlcipher.tar.gz https://github.com/sqlcipher/sqlcipher/archive/refs/tags/v${SQLCIPHER_VER}.tar.gz && \
-    tar xf sqlcipher.tar.gz && \
-    rm sqlcipher.tar.gz && \
-    mv sqlcipher-${SQLCIPHER_VER} sqlcipher && \
-    cd sqlcipher && \
-    ./configure --prefix=/usr/local --disable-shared --enable-static --enable-cross-thread-connections --enable-releasemode && \
-    make -j$(nproc) && \
-    make install
+RUN curl -fsSL -o sqlcipher.tar.gz \
+        https://github.com/sqlcipher/sqlcipher/archive/refs/tags/v${SQLCIPHER_VER}.tar.gz \
+    && tar xf sqlcipher.tar.gz && rm sqlcipher.tar.gz \
+    && cd sqlcipher-${SQLCIPHER_VER} \
+    && ./configure --prefix=/usr/local --disable-shared --enable-static \
+        --enable-cross-thread-connections --enable-releasemode \
+    && make -j"$(nproc)" && make install \
+    && cd .. && rm -rf sqlcipher-${SQLCIPHER_VER}
 
-## Configure Rust
-RUN rustup-init --default-toolchain none -y
-ENV PATH "${PATH}:/root/.cargo/bin/"
-RUN rustup default ${RUST_VER}
-RUN rustup target add wasm32-unknown-unknown
-
-# Build binaries
-FROM builder as rust_builder
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
+      | sh -s -- -y --profile minimal --default-toolchain none
+ENV PATH="/root/.cargo/bin:${PATH}"
 
 WORKDIR /opt/darkfi
-COPY . /opt/darkfi
+COPY rust-toolchain.toml ./
+RUN rustup toolchain install && rustup target add wasm32-unknown-unknown
 
-RUN sed -e 's,^#RUSTFLAGS ,RUSTFLAGS ,' -i Makefile
-RUN make clean && make ${BINS} &&  mkdir compiled-bins && \
-    (if [ -e zkas ]; then cp -a zkas compiled-bins/; fi;) && \
-    (if [ -e darkfid ]; then cp -a darkfid compiled-bins/; fi;) && \
-    (if [ -e faucetd ]; then cp -a faucetd compiled-bins/; fi;) && \
-    (if [ -e darkirc ]; then cp -a darkirc compiled-bins/; fi;) && \
-    (if [ -e "genev-cli" ]; then cp -a genev-cli compiled-bins/; fi;) && \
-    (if [ -e genevd ]; then cp -a genevd compiled-bins/; fi;) && \
-    (if [ -e lilith ]; then cp -a lilith compiled-bins/; fi;) && \
-    (if [ -e taud ]; then cp -a taud compiled-bins/; fi;) && \
-    (if [ -e vanityaddr ]; then cp -a vanityaddr compiled-bins/; fi;)
+FROM builder AS rust_builder
 
-# Export binaries from rust builder
+ARG BINS
+COPY . .
+# Enable only the static-linking RUSTFLAGS line of the Makefile. Uncommenting
+# every RUSTFLAGS line would let the later target_cpu=native one win, which
+# gives neither static nor portable binaries.
+RUN sed -i 's,^#RUSTFLAGS = -C target-feature=+crt-static,RUSTFLAGS = -C target-feature=+crt-static,' Makefile \
+    && grep -q '^RUSTFLAGS = -C target-feature=+crt-static' Makefile
+RUN make ${BINS} \
+    && mkdir compiled-bins \
+    && for b in ${BINS}; do cp -a "$b" compiled-bins/; done \
+    && for b in compiled-bins/*; do \
+         file -L "$b" | grep -Eq 'statically linked|static-pie linked' \
+           || { file -L "$b"; echo "$b is not static" >&2; exit 1; }; \
+       done
+
 FROM scratch
 COPY --from=rust_builder /opt/darkfi/compiled-bins/* ./
