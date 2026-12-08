@@ -99,6 +99,8 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           ndk="$("$sdkmanager" --list 2>/dev/null | grep -o 'ndk;29\.[0-9.]*' | sort -V | tail -1)"
           yes | "$sdkmanager" --install "platforms;android-36" "build-tools;36.0.0" "$ndk" > /dev/null
+          # bin/app/build.rs links clang_rt from the container's NDK path.
+          sudo ln -sfn "$ANDROID_HOME/ndk/${ndk#ndk;}" /opt/android-ndk-r29
           {
             echo "NDK_HOME=$ANDROID_HOME/ndk/${ndk#ndk;}"
             echo "JAVA_HOME=$JAVA_HOME_17_X64"
