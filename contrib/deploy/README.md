@@ -1,18 +1,27 @@
 Public darkirc nodes
 ====================
 
-Scripts to run public darkirc nodes on VPSes. They install darkirc as a
-systemd service that accepts inbound connections on port 9600.
+Scripts to run public darkirc nodes on VPSes. They create the servers
+on a provider, then install darkirc as a systemd service that accepts
+inbound connections on port 9600.
 
-## Servers
+## Create servers
 
-Any provider works if the server's own interface has a public IPv4 (no
-NAT). List the servers in `hosts`:
+`vultr/` creates one Debian 13 server per region. Other
+providers work too if the server's own interface has a public IPv4 (no
+NAT): skip this step and list your servers in `hosts`.
 
 ```
-[darkirc]
-203.0.113.10
-198.51.100.20
+$ cd contrib/deploy/vultr
+$ export VULTR_API_KEY=...
+$ terraform init
+$ terraform apply -var 'regions=["ams","sgp"]' -var "ssh_public_key=$(cat ~/.ssh/id_ed25519.pub)"
+```
+
+Then write the addresses to an inventory:
+
+```
+$ (echo '[darkirc]'; terraform output -json hosts | jq -r '.[]') > ../hosts
 ```
 
 ## Deploy
