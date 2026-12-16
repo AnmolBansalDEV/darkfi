@@ -3,15 +3,32 @@ Public darkirc nodes
 
 Scripts to run public darkirc nodes on VPSes, as described in the
 [public node guide](../../doc/src/misc/nodes/public-guide.md). They
-install darkirc as a systemd service that accepts inbound connections
-on port 9600.
+create the servers on a provider, then install darkirc as a systemd
+service that accepts inbound connections on port 9600.
 
-You need `ansible-core`. The servers must run Debian or Ubuntu, accept
-SSH as root, and have a public IPv4 on their own interface (no NAT).
+You need `terraform` (or `tofu`) and `ansible-core`. The servers must run
+Debian or Ubuntu, accept SSH as root, and have a public IPv4 on their own
+interface (no NAT).
 
-## Servers
+## Create servers
 
-List your servers in `contrib/deploy/hosts`:
+`vultr/` creates one Debian 13 server per region and writes their
+addresses to an inventory:
+
+```
+% cd contrib/deploy/vultr
+% export VULTR_API_KEY=...
+% terraform init
+% terraform apply -var 'regions=["ams","sgp"]' -var "ssh_public_key=$(cat ~/.ssh/id_ed25519.pub)"
+% (echo '[darkirc]'; terraform output -raw hosts) > ../hosts
+```
+
+The Terraform state holds the servers' root passwords and console URLs,
+so keep it private. Run `terraform destroy` with the same variables to
+remove the servers, and `ssh-keygen -R` on their addresses, since a new
+server can reuse one.
+
+On other providers, list your servers in `contrib/deploy/hosts`:
 
 ```
 [darkirc]

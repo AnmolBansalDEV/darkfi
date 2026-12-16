@@ -1,1 +1,4 @@
 hosts
+.terraform/
+.terraform.lock.hcl
+*.tfstate*
