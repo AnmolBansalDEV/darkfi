@@ -21,7 +21,7 @@ use smol::io::AsyncReadExt;
 use std::sync::Arc;
 use url::Url;
 
-const ENDPOINT: &str = "tcp+tls://lilith1.dark.fi:5262";
+const ENDPOINT: &str = "tcp+tls://lilith1.dark.fi:9600";
 
 async fn ping(endpoint: &str) {
     let Ok(endpoint) = Url::parse(endpoint) else {
@@ -30,7 +30,7 @@ async fn ping(endpoint: &str) {
     };
     println!("Pinging {endpoint}");
 
-    let dialer = net::transport::Dialer::new(endpoint, None, None).await.unwrap();
+    let dialer = net::transport::Dialer::new(endpoint, None, None, true).await.unwrap();
     let timeout = std::time::Duration::from_secs(60);
 
     println!("Connecting...");
