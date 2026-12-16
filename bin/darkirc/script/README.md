@@ -40,6 +40,20 @@ in `darkirc`.
 ## `test-bot`
 sends a response to user sent 'test' or 'echo' `PrivMsg`s.
 
+## `faucetbot`
+sends testnet DRK to users who ask for it in `#dev` with
+`!drip <address>`. `!donate` prints the faucet address to send DRK to,
+`!balance` prints what is left and `!faucet` lists the commands. Each
+address can ask once a day, with a daily cap on total payouts.
+Requests are queued and paid one at a time. When idle, the bot splits
+its balance into up to 20 coins, so queued payouts don't wait for
+change from the previous one.
+
+It needs a funded `drk` wallet connected to a testnet `darkfid`. The
+bot calls `drk scan`, `drk transfer` and `drk broadcast` for each
+payout, so `drk` must be in `PATH`. Settings are at the top of the
+script. Paid addresses are kept in `faucetbot.json`.
+
 ## Setup
 
 * Create a new darkirc config for the bot.
