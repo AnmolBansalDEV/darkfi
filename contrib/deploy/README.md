@@ -1,0 +1,42 @@
+Public darkirc nodes
+====================
+
+Scripts to run public darkirc nodes on VPSes, as described in the
+[public node guide](../../doc/src/misc/nodes/public-guide.md). They
+install darkirc as a systemd service that accepts inbound connections
+on port 9600.
+
+You need `ansible-core`. The servers must run Debian or Ubuntu, accept
+SSH as root, and have a public IPv4 on their own interface (no NAT).
+
+## Servers
+
+List your servers in `contrib/deploy/hosts`:
+
+```
+[darkirc]
+203.0.113.10
+203.0.113.11
+```
+
+## Deploy
+
+Build darkirc on Linux x86_64 with a glibc no newer than the servers',
+then run the playbook from the repository root:
+
+```
+% make darkirc
+% ansible-playbook -i contrib/deploy/hosts -u root --ssh-common-args='-o StrictHostKeyChecking=accept-new' contrib/deploy/darkirc.yml
+```
+
+Each node advertises its public IPv4, and its IPv6 if it has one, in
+`external_addrs`, using `bin/darkirc/config/darkirc-clearnet.toml` as the
+config. The playbook refuses private IPv4 addresses, and opens port 9600
+in ufw if it is installed. Test the advertised addresses from another
+network as described in
+[Test an endpoint](../../doc/src/misc/network-troubleshooting.md#test-an-endpoint).
+
+To upgrade, build a new binary and run the playbook again. Nodes are
+restarted two at a time, and it stops if a node has not synced within
+30 minutes or is not reachable on IPv4 port 9600. Run it again to keep
+waiting for a slow sync.

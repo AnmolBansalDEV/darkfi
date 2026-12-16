@@ -1,0 +1,140 @@
+- name: Deploy public darkirc nodes
+  hosts: darkirc
+  become: true
+  gather_facts: false
+  serial: 2
+  any_errors_fatal: true
+  force_handlers: true
+  vars:
+    darkirc_bin: "{{ playbook_dir }}/../../darkirc"
+    darkirc_ipv4: "{{ ansible_facts.default_ipv4.address | default('') }}"
+    darkirc_ipv6: "{{ ansible_facts.default_ipv6.address | default('') | regex_replace('^(f[cd]|fe80).*', '') }}"
+    darkirc_external: "{{ ['tcp+tls://' ~ darkirc_ipv4 ~ ':9600'] + (['tcp+tls://[' ~ darkirc_ipv6 ~ ']:9600'] if darkirc_ipv6 else []) }}"
+    darkirc_inbound: "{{ ['tcp+tls://0.0.0.0:9600'] + (['tcp+tls://[::]:9600'] if darkirc_ipv6 else []) }}"
+  tasks:
+    - name: Wait for SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Gather facts
+      ansible.builtin.setup:
+
+    - name: Refuse private addresses
+      ansible.builtin.assert:
+        that:
+          - darkirc_ipv4 is match('^[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+$')
+          - darkirc_ipv4 is not match('^(0|10|127)[.]|^169[.]254[.]|^192[.]168[.]')
+          - darkirc_ipv4 is not match('^172[.](1[6-9]|2[0-9]|3[01])[.]|^100[.](6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])[.]')
+        fail_msg: "{{ inventory_hostname }} has no public IPv4 address"
+
+    - name: Read the config
+      ansible.builtin.set_fact:
+        darkirc_clearnet: "{{ lookup('file', playbook_dir ~ '/../../bin/darkirc/config/darkirc-clearnet.toml') }}"
+
+    - name: Check the config
+      ansible.builtin.assert:
+        that:
+          - darkirc_clearnet is search('(?m)^external_addrs = .*[]]$')
+          - darkirc_clearnet is search('(?m)^inbound = .*[]]$')
+        fail_msg: darkirc-clearnet.toml has no single-line external_addrs and inbound settings to replace
+
+    - name: Install sqlite
+      ansible.builtin.apt:
+        name: libsqlite3-0
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create the darkirc user
+      ansible.builtin.user:
+        name: darkirc
+        system: true
+        home: /var/lib/darkirc
+        shell: /usr/sbin/nologin
+
+    - name: Create the config directory
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: darkirc
+        group: darkirc
+        mode: "0700"
+      loop:
+        - /var/lib/darkirc/.config
+        - /var/lib/darkirc/.config/darkfi
+
+    - name: Install the binary
+      ansible.builtin.copy:
+        src: "{{ darkirc_bin }}"
+        dest: /usr/local/bin/darkirc
+        mode: "0755"
+        validate: "%s --version"
+      notify: Restart darkirc
+
+    - name: Install the config
+      ansible.builtin.copy:
+        content: >
+          {{ darkirc_clearnet
+          | regex_replace('(?m)^external_addrs = .*[]]$', 'external_addrs = ' ~ (darkirc_external | to_json))
+          | regex_replace('(?m)^inbound = .*[]]$', 'inbound = ' ~ (darkirc_inbound | to_json)) }}
+        dest: /var/lib/darkirc/.config/darkfi/darkirc_config.toml
+        owner: darkirc
+        group: darkirc
+        mode: "0600"
+      notify: Restart darkirc
+
+    - name: Install the service
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../init/systemd/darkirc.service"
+        dest: /etc/systemd/system/darkirc.service
+        mode: "0644"
+      notify: Restart darkirc
+
+    - name: Open the port in ufw
+      ansible.builtin.command: ufw allow 9600/tcp
+      args:
+        removes: /usr/sbin/ufw
+      register: darkirc_ufw
+      changed_when: "'Rule' in darkirc_ufw.stdout"
+
+    - name: Enable the service
+      ansible.builtin.systemd_service:
+        name: darkirc
+        enabled: true
+        daemon_reload: true
+
+    - name: Apply changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start the service
+      ansible.builtin.systemd_service:
+        name: darkirc
+        state: started
+
+    - name: Wait for the event graph to sync
+      ansible.builtin.shell: >-
+        set -o pipefail &&
+        id=$(systemctl show -p InvocationID --value darkirc) &&
+        { [ "$(cat /var/lib/darkirc/synced 2> /dev/null)" = "$id" ] ||
+        { journalctl -a -u darkirc _SYSTEMD_INVOCATION_ID="$id" | grep 'Event DAG synced successfully' > /dev/null &&
+        echo "$id" > /var/lib/darkirc/synced; }; }
+      args:
+        executable: /bin/bash
+      register: darkirc_synced
+      until: darkirc_synced.rc == 0
+      retries: 180
+      delay: 10
+      changed_when: false
+
+    - name: Check the node is reachable
+      ansible.builtin.wait_for:
+        host: "{{ darkirc_ipv4 }}"
+        port: 9600
+        timeout: 30
+      delegate_to: localhost
+      become: false
+
+  handlers:
+    - name: Restart darkirc
+      ansible.builtin.systemd_service:
+        name: darkirc
+        state: restarted
