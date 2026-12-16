@@ -197,6 +197,11 @@ enum Subcmd {
         #[structopt(long)]
         /// Reset wallet state to provided block height and start scanning
         reset: Option<u32>,
+
+        #[structopt(long, conflicts_with = "reset")]
+        /// Initialize an empty wallet at the chain tip instead of scanning
+        /// from genesis (Money only, DAO functionality needs a full scan)
+        from_tip: bool,
     },
 
     /// Explorer related subcommands
@@ -2102,7 +2107,7 @@ async fn realmain(args: Args, ex: ExecutorPtr) -> Result<()> {
             drk.stop_rpc_client().await
         }
 
-        Subcmd::Scan { reset } => {
+        Subcmd::Scan { reset, from_tip } => {
             let drk = new_wallet(
                 network,
                 blockchain_config.cache_path,
@@ -2119,6 +2124,15 @@ async fn realmain(args: Args, ex: ExecutorPtr) -> Result<()> {
                 if let Err(e) = drk.reset_to_height(height, &mut buf).await {
                     print_output(&buf);
                     eprintln!("Failed during wallet reset: {e}");
+                    exit(2);
+                }
+                print_output(&buf);
+            }
+
+            if from_tip {
+                let mut buf = vec![];
+                if let Err(e) = drk.init_at_tip(&mut buf).await {
+                    eprintln!("Failed to initialize wallet at the chain tip: {e}");
                     exit(2);
                 }
                 print_output(&buf);

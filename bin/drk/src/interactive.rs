@@ -248,7 +248,8 @@ fn completion(buffer: &str, lc: &mut Vec<String>) {
 
     if last.starts_with("sc") {
         lc.push(prefix.clone() + "scan");
-        lc.push(prefix + "scan --reset");
+        lc.push(prefix.clone() + "scan --reset");
+        lc.push(prefix + "scan --from-tip");
         return
     }
 
@@ -317,7 +318,8 @@ fn completion(buffer: &str, lc: &mut Vec<String>) {
         lc.push(prefix.clone() + "subscribe");
         lc.push(prefix.clone() + "snooze");
         lc.push(prefix.clone() + "scan");
-        lc.push(prefix + "scan --reset");
+        lc.push(prefix.clone() + "scan --reset");
+        lc.push(prefix + "scan --from-tip");
         return
     }
 
@@ -369,7 +371,7 @@ fn hints(buffer: &str) -> Option<(String, i32, bool)> {
         "dao vote " => Some(("<bulla> <vote> [vote-weight]".to_string(), color, bold)),
         "dao exec " => Some(("[--early] <bulla>".to_string(), color, bold)),
         "dao mining-config " => Some(("<name>".to_string(), color, bold)),
-        "scan " => Some(("[--reset]".to_string(), color, bold)),
+        "scan " => Some(("[--reset|--from-tip]".to_string(), color, bold)),
         "scan --reset " => Some(("<height>".to_string(), color, bold)),
         "explorer " => Some(("(fetch-tx|simulate-tx|txs-history|clear-reverted|scanned-blocks|mining-config)".to_string(), color, bold)),
         "explorer fetch-tx " => Some(("[--encode] <tx-hash>".to_string(), color, bold)),
@@ -2535,13 +2537,33 @@ async fn handle_scan(
     }
 
     // Check correct command structure
-    if parts.len() != 1 && parts.len() != 3 {
-        append_or_print(output, None, print, vec![String::from("Malformed `scan` command")]).await;
+    if parts.len() > 3 || (parts.len() == 2 && parts[1] != "--from-tip") {
+        append_or_print(
+            output,
+            None,
+            print,
+            vec![
+                String::from("Malformed `scan` command"),
+                String::from("Usage: scan [--reset <height>|--from-tip]"),
+            ],
+        )
+        .await;
         return
     }
 
-    // Check if reset was requested
+    // Check if tip initialization was requested
     let lock = drk.read().await;
+    if parts.len() == 2 {
+        let mut buf = vec![];
+        if let Err(e) = lock.init_at_tip(&mut buf).await {
+            buf.push(format!("Failed to initialize wallet at the chain tip: {e}"));
+            append_or_print(output, None, print, buf).await;
+            return
+        }
+        append_or_print(output, None, print, buf).await;
+    }
+
+    // Check if reset was requested
     if parts.len() == 3 {
         if parts[1] != "--reset" {
             append_or_print(

@@ -38,17 +38,21 @@ use darkfi::{
     Error, Result,
 };
 use darkfi_dao_contract::model::{DaoBulla, DaoProposalBulla};
-use darkfi_money_contract::model::TokenId;
+use darkfi_money_contract::{
+    model::TokenId, MONEY_CONTRACT_COIN_MERKLE_TREE, MONEY_CONTRACT_INFO_TREE,
+    MONEY_CONTRACT_LATEST_COIN_ROOT,
+};
 use darkfi_sdk::{
     bridgetree::Position,
     crypto::{
         smt::{PoseidonFp, EMPTY_NODES_FP},
-        ContractId, MerkleTree, SecretKey, DAO_CONTRACT_ID, DEPLOYOOOR_CONTRACT_ID,
+        ContractId, MerkleNode, MerkleTree, SecretKey, DAO_CONTRACT_ID, DEPLOYOOOR_CONTRACT_ID,
         MONEY_CONTRACT_ID,
     },
     tx::TransactionHash,
 };
-use darkfi_serial::{deserialize_async, serialize_async};
+use darkfi_serial::{deserialize, deserialize_async, serialize, serialize_async};
+use kvdb_overlay::Batch;
 
 use crate::{
     cache::{CacheOverlay, CacheSmt, CacheSmtStorage, KVDB_MONEY_SMT_TREE},
@@ -458,6 +462,91 @@ impl Drk {
         let hash = params[1].get::<String>().unwrap().clone();
 
         Ok((height, hash))
+    }
+
+    /// Initialize an empty wallet at the last confirmed block, using
+    /// the Money coin tree from darkfid instead of scanning from
+    /// genesis. Only Money state is fetched, so DAO functionality
+    /// still requires a full scan.
+    pub async fn init_at_tip(&self, output: &mut Vec<String>) -> Result<()> {
+        let (last_height, last_hash) = match self.get_last_scanned_block() {
+            Ok(b) => b,
+            Err(e) => {
+                return Err(Error::DatabaseError(format!(
+                    "[init_at_tip] Retrieving last scanned block failed: {e:?}"
+                )))
+            }
+        };
+        if last_height != 0 || last_hash != "-" || !self.get_coins(true).await?.is_empty() {
+            return Err(Error::Custom("[init_at_tip] Wallet is not empty".to_string()))
+        }
+
+        let (tip_height, tip_hash) = self.get_last_confirmed_block().await?;
+        if tip_height == 0 {
+            return Ok(())
+        }
+
+        let params = JsonValue::Array(vec![
+            JsonValue::String(MONEY_CONTRACT_ID.to_string()),
+            JsonValue::String(MONEY_CONTRACT_INFO_TREE.to_string()),
+        ]);
+        let rep = self.darkfid_daemon_request("blockchain.get_contract_state", &params).await?;
+        let Some(rep) = rep.get::<String>() else {
+            return Err(Error::Custom("[init_at_tip] Malformed contract state reply".to_string()))
+        };
+        let Some(bytes) = base64::decode(rep) else {
+            return Err(Error::Custom("[init_at_tip] Malformed contract state reply".to_string()))
+        };
+        let records: BTreeMap<Vec<u8>, Vec<u8>> = deserialize_async(&bytes).await?;
+
+        let Some(tree_bytes) = records.get(MONEY_CONTRACT_COIN_MERKLE_TREE) else {
+            return Err(Error::Custom("[init_at_tip] Coin tree not found".to_string()))
+        };
+        let Some((_, tree_bytes)) = tree_bytes.split_at_checked(4) else {
+            return Err(Error::Custom("[init_at_tip] Malformed coin tree record".to_string()))
+        };
+        let tree: MerkleTree = deserialize(tree_bytes)?;
+        let Ok(mut tree) = MerkleTree::from_parts(
+            tree.prior_bridges().to_vec(),
+            tree.current_bridge().clone(),
+            tree.marked_indices().clone(),
+            tree.checkpoints().clone(),
+            u32::MAX as usize,
+        ) else {
+            return Err(Error::Custom("[init_at_tip] Invalid coin tree record".to_string()))
+        };
+
+        let Some(root_bytes) = records.get(MONEY_CONTRACT_LATEST_COIN_ROOT) else {
+            return Err(Error::Custom("[init_at_tip] Latest coin root not found".to_string()))
+        };
+        let latest_root: MerkleNode = deserialize(root_bytes)?;
+        if tree.root(0) != Some(latest_root) {
+            return Err(Error::Custom(
+                "[init_at_tip] Coin tree root does not match the latest coin root".to_string(),
+            ))
+        }
+
+        let (height, hash) = self.get_last_confirmed_block().await?;
+        if height != tip_height || hash != tip_hash {
+            return Err(Error::Custom(format!(
+                "[init_at_tip] Tip moved from {tip_height} to {height}, try again"
+            )))
+        }
+
+        tree.checkpoint(tip_height as usize);
+
+        let mut merkle_batch = Batch::new();
+        merkle_batch.insert(KVDB_MERKLE_TREES_MONEY, &serialize(&tree));
+        let mut scanned_batch = Batch::new();
+        scanned_batch.insert(&tip_height.to_be_bytes(), &serialize(&(tip_hash, "-".to_string())));
+        self.cache.kvdb.atomic_write(&[
+            (&self.cache.merkle_trees, &merkle_batch),
+            (&self.cache.scanned_blocks, &scanned_batch),
+        ])?;
+        self.cache.kvdb.flush_default_mode()?;
+
+        output.push(format!("Wallet initialized at height {tip_height}"));
+        Ok(())
     }
 
     // Queries darkfid for a block with given height.
