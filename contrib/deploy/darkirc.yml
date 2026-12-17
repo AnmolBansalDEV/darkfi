@@ -11,7 +11,10 @@
     darkirc_ipv6: "{{ ansible_facts.default_ipv6.address | default('') | regex_replace('^(f[cd]|fe80).*', '') }}"
     darkirc_external: "{{ ['tcp+tls://' ~ darkirc_ipv4 ~ ':9600'] + (['tcp+tls://[' ~ darkirc_ipv6 ~ ']:9600'] if darkirc_ipv6 else []) }}"
     darkirc_inbound: "{{ ['tcp+tls://0.0.0.0:9600'] + (['tcp+tls://[::]:9600'] if darkirc_ipv6 else []) }}"
-    darkirc_sync_timeout: 1800
+    darkirc_onion_service: "{{ darkirc_tor | default(false) | bool }}"
+    darkirc_profiles: "{{ ['tcp+tls', 'tor'] if darkirc_onion_service else ['tcp+tls'] }}"
+    darkirc_sync_timeout: "{{ 5400 if darkirc_onion_service else 1800 }}"
+    darkirc_onion_external: "{{ ['tor://' ~ (darkirc_onion.content | b64decode | trim) ~ ':9600'] }}"
   tasks:
     - name: Wait for SSH
       ansible.builtin.wait_for_connection:
@@ -37,13 +40,73 @@
         that:
           - darkirc_clearnet is search('(?m)^external_addrs = .*[]]$')
           - darkirc_clearnet is search('(?m)^inbound = .*[]]$')
-        fail_msg: darkirc-clearnet.toml has no single-line external_addrs and inbound settings to replace
+          - darkirc_clearnet is search('(?m)^active_profiles = .*[]]$')
+          - darkirc_clearnet is not search('profiles."tor"')
+        fail_msg: darkirc-clearnet.toml needs single-line external_addrs, inbound and active_profiles settings and no tor profile
+
+    - name: Read the Tor config
+      ansible.builtin.set_fact:
+        darkirc_tor_parts: >-
+          {{ lookup('file', playbook_dir ~ '/../../bin/darkirc/config/darkirc-tor.toml').split('[net.profiles."tor"]') }}
+      when: darkirc_onion_service
+
+    - name: Check the Tor config
+      ansible.builtin.assert:
+        that:
+          - darkirc_tor_parts | length == 2
+          - darkirc_tor_parts[1] is search('(?m)^external_addrs = .*[]]$')
+          - darkirc_tor_parts[1] is search('(?m)^inbound = [[]"tcp://127[.]0[.]0[.]1:9601"[]]$')
+        fail_msg: darkirc-tor.toml needs one tor profile with a single-line external_addrs and inbound on tcp://127.0.0.1:9601
+      when: darkirc_onion_service
 
     - name: Install sqlite
       ansible.builtin.apt:
         name: libsqlite3-0
         update_cache: true
         cache_valid_time: 3600
+
+    - name: Install tor
+      ansible.builtin.apt:
+        name: tor
+        install_recommends: false
+      when: darkirc_onion_service
+
+    - name: Configure the onion service
+      ansible.builtin.blockinfile:
+        path: /etc/tor/torrc
+        block: |
+          HiddenServiceDir /var/lib/tor/darkfi_darkirc
+          HiddenServicePort 9600 127.0.0.1:9601
+      when: darkirc_onion_service
+      notify: Restart tor
+
+    - name: Apply the onion service
+      ansible.builtin.meta: flush_handlers
+
+    - name: Start tor
+      ansible.builtin.systemd_service:
+        name: tor@default
+        state: started
+      when: darkirc_onion_service
+
+    - name: Wait for the onion address
+      ansible.builtin.wait_for:
+        path: /var/lib/tor/darkfi_darkirc/hostname
+        timeout: 120
+      when: darkirc_onion_service
+
+    - name: Read the onion address
+      ansible.builtin.slurp:
+        src: /var/lib/tor/darkfi_darkirc/hostname
+      register: darkirc_onion
+      when: darkirc_onion_service
+
+    - name: Check the onion address
+      ansible.builtin.assert:
+        that:
+          - darkirc_onion.content | b64decode | trim is match('^[a-z2-7]{56}[.]onion$')
+        fail_msg: /var/lib/tor/darkfi_darkirc/hostname has no valid onion address
+      when: darkirc_onion_service
 
     - name: Create the darkirc user
       ansible.builtin.user:
@@ -73,10 +136,16 @@
 
     - name: Install the config
       ansible.builtin.copy:
-        content: >
+        content: |
           {{ darkirc_clearnet
           | regex_replace('(?m)^external_addrs = .*[]]$', 'external_addrs = ' ~ (darkirc_external | to_json))
-          | regex_replace('(?m)^inbound = .*[]]$', 'inbound = ' ~ (darkirc_inbound | to_json)) }}
+          | regex_replace('(?m)^inbound = .*[]]$', 'inbound = ' ~ (darkirc_inbound | to_json))
+          | regex_replace('(?m)^active_profiles = .*[]]$', 'active_profiles = ' ~ (darkirc_profiles | to_json)) }}
+          {% if darkirc_onion_service %}
+
+          [net.profiles."tor"]{{ darkirc_tor_parts[1]
+          | regex_replace('(?m)^external_addrs = .*[]]$', 'external_addrs = ' ~ (darkirc_onion_external | to_json)) }}
+          {% endif %}
         dest: /var/lib/darkirc/.config/darkfi/darkirc_config.toml
         owner: darkirc
         group: darkirc
@@ -134,6 +203,11 @@
       become: false
 
   handlers:
+    - name: Restart tor
+      ansible.builtin.systemd_service:
+        name: tor@default
+        state: restarted
+
     - name: Restart darkirc
       ansible.builtin.systemd_service:
         name: darkirc

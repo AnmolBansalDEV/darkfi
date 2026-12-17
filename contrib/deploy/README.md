@@ -53,7 +53,22 @@ in ufw if it is installed. Test the advertised addresses from another
 network as described in
 [Test an endpoint](../../doc/src/misc/network-troubleshooting.md#test-an-endpoint).
 
+To also run a Tor onion service on each node, as in the
+[Tor guide](../../doc/src/misc/nodes/tor-guide.md#static-onion-service),
+add `darkirc_tor=true` to the inventory:
+
+```
+[darkirc:vars]
+darkirc_tor=true
+```
+
+Nodes then advertise `tor://<onion>:9600` too, with the Tor seeds from
+`bin/darkirc/config/darkirc-tor.toml`. Back up
+`/var/lib/tor/darkfi_darkirc` to keep a node's onion address when its
+server is rebuilt.
+
 To upgrade, build a new binary and run the playbook again. Nodes are
 restarted two at a time, and it stops if a node has not synced within
-30 minutes or is not reachable on IPv4 port 9600. Run it again to keep
-waiting for a slow sync.
+30 minutes, or 90 with Tor, or is not reachable on IPv4 port 9600. Run
+it again to keep waiting for a slow sync. With Tor, darkirc waits up to
+65 seconds for each peer instead of 15, so syncing takes longer.
