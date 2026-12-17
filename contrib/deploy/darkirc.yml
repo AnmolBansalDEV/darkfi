@@ -11,6 +11,7 @@
     darkirc_ipv6: "{{ ansible_facts.default_ipv6.address | default('') | regex_replace('^(f[cd]|fe80).*', '') }}"
     darkirc_external: "{{ ['tcp+tls://' ~ darkirc_ipv4 ~ ':9600'] + (['tcp+tls://[' ~ darkirc_ipv6 ~ ']:9600'] if darkirc_ipv6 else []) }}"
     darkirc_inbound: "{{ ['tcp+tls://0.0.0.0:9600'] + (['tcp+tls://[::]:9600'] if darkirc_ipv6 else []) }}"
+    darkirc_sync_timeout: 1800
   tasks:
     - name: Wait for SSH
       ansible.builtin.wait_for_connection:
@@ -115,14 +116,13 @@
         set -o pipefail &&
         id=$(systemctl show -p InvocationID --value darkirc) &&
         { [ "$(cat /var/lib/darkirc/synced 2> /dev/null)" = "$id" ] ||
-        { journalctl -a -u darkirc _SYSTEMD_INVOCATION_ID="$id" | grep 'Event DAG synced successfully' > /dev/null &&
+        { timeout {{ darkirc_sync_timeout }} sh -c 'until journalctl -a -u darkirc _SYSTEMD_INVOCATION_ID="$0"
+        | grep -q "Event DAG synced successfully"; do sleep 10; done' "$id" &&
         echo "$id" > /var/lib/darkirc/synced; }; }
       args:
         executable: /bin/bash
-      register: darkirc_synced
-      until: darkirc_synced.rc == 0
-      retries: 180
-      delay: 10
+      async: "{{ darkirc_sync_timeout | int + 60 }}"
+      poll: 15
       changed_when: false
 
     - name: Check the node is reachable
