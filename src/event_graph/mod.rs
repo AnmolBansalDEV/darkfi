@@ -534,6 +534,22 @@ enum PeerStatus {
     Failed,
 }
 
+/// Peers that left a request unanswered during a sync, by channel ID.
+///
+/// A peer that is still syncing ignores our requests instead of refusing
+/// them, so asking it costs a full timeout. This is shared by all DAGs in
+/// a sync so that each such peer costs one timeout instead of one per DAG.
+#[derive(Default)]
+struct UnresponsivePeers {
+    /// Didn't answer a tip or header request. Not asked for anything
+    /// again unless no other peer is left.
+    silent: HashSet<u32>,
+    /// Didn't answer an event request, e.g. because it only has headers.
+    /// Only affects who we fetch event content from, so that it cannot
+    /// change the tip quorum.
+    no_events: HashSet<u32>,
+}
+
 #[derive(Clone)]
 struct PendingLazyEvent {
     event: Event,
@@ -1154,7 +1170,7 @@ impl EventGraph {
     /// application pulls the events it actually wants to display or process,
     /// without downloading the entire content on every sync.
     pub async fn dag_sync_headers(&self, dag_ts: u64) -> Result<()> {
-        self.sync_impl(dag_ts, false).await
+        self.sync_impl(dag_ts, false, &mut UnresponsivePeers::default()).await
     }
 
     /// Full sync: headers plus all event content currently in the DAG.
@@ -1163,35 +1179,48 @@ impl EventGraph {
     /// content (e.g. an archive node, or a node rebuilding local state
     /// from the full event stream).
     pub async fn dag_sync(&self, dag_ts: u64) -> Result<()> {
-        self.sync_impl(dag_ts, true).await
+        self.sync_impl(dag_ts, true, &mut UnresponsivePeers::default()).await
     }
 
-    async fn sync_impl(&self, dag_ts: u64, fetch_content: bool) -> Result<()> {
+    async fn sync_impl(
+        &self,
+        dag_ts: u64,
+        fetch_content: bool,
+        unresponsive: &mut UnresponsivePeers,
+    ) -> Result<()> {
         let dag_name = dag_ts.to_string();
-        let channels = self.p2p.hosts().peers();
+        let mut channels = self.p2p.hosts().peers();
         // We need at least one peer to ask
         if channels.is_empty() {
             return Err(Error::DagSyncFailed)
         }
+        if channels.iter().all(|ch| unresponsive.silent.contains(&ch.info.id)) {
+            unresponsive.silent.clear();
+        }
+        channels.retain(|ch| !unresponsive.silent.contains(&ch.info.id));
         let timeout = self.p2p.settings().read().await.outbound_connect_timeout_max();
 
         // Parallel tip collection
         let mut futs = FuturesUnordered::new();
         for ch in channels.iter() {
-            futs.push(request_tips(ch, dag_name.clone(), timeout));
+            let req = request_tips(ch, dag_name.clone(), timeout);
+            futs.push(async move { (req.await, ch.info.id) });
         }
         let mut tips: HashMap<blake3::Hash, (u64, usize)> = HashMap::new();
         let mut responded = 0usize;
-        while let Some(res) = futs.next().await {
-            if let Ok(peer_tips) = res {
-                responded += 1;
-                for (layer, hashes) in &peer_tips {
-                    for h in hashes {
-                        tips.entry(*h).and_modify(|e| e.1 += 1).or_insert((*layer, 1));
-                    }
+        while let Some((res, peer_id)) = futs.next().await {
+            let Ok(peer_tips) = res else {
+                unresponsive.silent.insert(peer_id);
+                continue
+            };
+            responded += 1;
+            for (layer, hashes) in &peer_tips {
+                for h in hashes {
+                    tips.entry(*h).and_modify(|e| e.1 += 1).or_insert((*layer, 1));
                 }
             }
         }
+        drop(futs);
         if tips.is_empty() {
             return Err(Error::DagSyncFailed)
         }
@@ -1217,24 +1246,34 @@ impl EventGraph {
         let our_tips = slot.tips.clone();
         drop(store);
 
-        // Parallel header sync
+        // Parallel header sync with the peers that sent us their tips
+        channels.retain(|ch| !unresponsive.silent.contains(&ch.info.id));
         let mut hfuts = FuturesUnordered::new();
         for ch in channels.iter() {
-            hfuts.push(request_header(ch, dag_name.clone(), our_tips.clone(), timeout));
+            let req = request_header(ch, dag_name.clone(), our_tips.clone(), timeout);
+            hfuts.push(async move { (req.await, ch.info.id) });
         }
-        while let Some(res) = hfuts.next().await {
-            if let Ok(hdrs) = res {
-                self.header_dag_insert(hdrs, &dag_name).await?;
-            }
+        while let Some((res, peer_id)) = hfuts.next().await {
+            let Ok(hdrs) = res else {
+                unresponsive.silent.insert(peer_id);
+                continue
+            };
+            self.header_dag_insert(hdrs, &dag_name).await?;
         }
 
         if fetch_content {
-            self.fetch_missing_events(dag_ts, &dag_name, timeout).await?;
+            self.fetch_missing_events(dag_ts, &dag_name, timeout, unresponsive).await?;
         }
         Ok(())
     }
 
-    async fn fetch_missing_events(&self, dag_ts: u64, dag_name: &str, timeout: u64) -> Result<()> {
+    async fn fetch_missing_events(
+        &self,
+        dag_ts: u64,
+        dag_name: &str,
+        timeout: u64,
+        unresponsive: &mut UnresponsivePeers,
+    ) -> Result<()> {
         let store = self.dag_store.read().await;
         let slot = store.get_slot(&dag_ts).ok_or(Error::DagSyncFailed)?;
         let mut sorted = vec![];
@@ -1267,16 +1306,27 @@ impl EventGraph {
 
         while count < sorted.len() {
             let mut free = vec![];
+            let mut skipped = vec![];
             let mut busy = 0;
             self.p2p.hosts().peers().iter().for_each(|ch| match peer_st.get(ch.address()) {
                 Some(PeerStatus::Free) | None => {
-                    free.push(ch.clone());
+                    if unresponsive.silent.contains(&ch.info.id) ||
+                        unresponsive.no_events.contains(&ch.info.id)
+                    {
+                        skipped.push(ch.clone());
+                    } else {
+                        free.push(ch.clone());
+                    }
                 }
                 Some(PeerStatus::Busy) => {
                     busy += 1;
                 }
                 _ => {}
             });
+            if free.is_empty() && busy == 0 {
+                // Nobody else is left, so give the skipped peers a try
+                free = skipped;
+            }
             if free.is_empty() && busy == 0 {
                 return Err(Error::DagSyncFailed)
             }
@@ -1328,6 +1378,7 @@ impl EventGraph {
                 } else {
                     remaining.insert(cid);
                     peer_st.insert(ch.address().clone(), PeerStatus::Failed);
+                    unresponsive.no_events.insert(ch.info.id);
                 }
             }
         }
@@ -1372,8 +1423,9 @@ impl EventGraph {
     pub async fn sync_selected(&self, count: usize) -> Result<()> {
         let ts: Vec<u64> =
             self.dag_store.read().await.dag_timestamps().into_iter().rev().take(count).collect();
+        let mut unresponsive = UnresponsivePeers::default();
         for t in ts.into_iter().rev() {
-            self.dag_sync(t).await?;
+            self.sync_impl(t, true, &mut unresponsive).await?;
         }
         self.synced.store(true, Ordering::Release);
         Ok(())
@@ -1386,8 +1438,9 @@ impl EventGraph {
     pub async fn sync_selected_headers(&self, count: usize) -> Result<()> {
         let ts: Vec<u64> =
             self.dag_store.read().await.dag_timestamps().into_iter().rev().take(count).collect();
+        let mut unresponsive = UnresponsivePeers::default();
         for t in ts.into_iter().rev() {
-            self.dag_sync_headers(t).await?;
+            self.sync_impl(t, false, &mut unresponsive).await?;
         }
         self.synced.store(true, Ordering::Release);
         Ok(())

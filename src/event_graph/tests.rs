@@ -19,8 +19,8 @@
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     slice,
-    sync::Arc,
-    time::{Duration, UNIX_EPOCH},
+    sync::{atomic::Ordering, Arc},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 
 use darkfi_serial::{deserialize_async, serialize_async};
@@ -45,8 +45,8 @@ use crate::{
             millis_until_next_rotation, next_hour_timestamp, next_rotation_timestamp,
             rotation_boundaries_to_catch_up, rotation_boundary_at, MAX_CATCHUP_ROTATIONS,
         },
-        DagStore, Event, EventGraphConfig, EventGraphPtr, LayerUTips, TimeIndex, NULL_ID,
-        NULL_PARENTS, N_EVENT_PARENTS,
+        DagStore, Event, EventGraphConfig, EventGraphPtr, LayerUTips, TimeIndex, UnresponsivePeers,
+        NULL_ID, NULL_PARENTS, N_EVENT_PARENTS,
     },
     system::{sleep, timeout::timeout},
 };
@@ -1663,7 +1663,8 @@ fn evgr_fetch_missing_events_rejects_corrupt_header_record() {
             slot.header_tree.insert(bad_id.as_slice(), b"not-a-header".as_slice()).unwrap();
         }
 
-        let result = eg.fetch_missing_events(dag_ts, &dag_name, 1).await;
+        let result =
+            eg.fetch_missing_events(dag_ts, &dag_name, 1, &mut UnresponsivePeers::default()).await;
         assert!(result.is_err(), "corrupt header records should fail DAG content sync");
     })
 }
@@ -1796,6 +1797,50 @@ async fn dag_sync_with_blob(ex: Arc<Executor<'static>>) {
         nodes[4].0.dag_blob_fetch(&event.id()).unwrap().is_some(),
         "sync should bring the blob over too - without it, node 4 can't serve future late-joiners",
     );
+
+    shutdown_network(&nodes).await;
+}
+
+#[test]
+fn evgr_multi_node_dag_sync_asks_silent_peer_once() {
+    init_logger();
+    run_multi_node_test(dag_sync_asks_silent_peer_once);
+}
+async fn dag_sync_asks_silent_peer_once(ex: Arc<Executor<'static>>) {
+    // A peer that is still syncing ignores requests. It should cost
+    // node 4 one timeout per sync instead of one per DAG.
+    let nodes = make_network(ex).await;
+    let node = &nodes[4].0;
+    let dag_ts = node.current_genesis.read().await.header.timestamp;
+    let timeout = node.p2p.settings().read().await.outbound_connect_timeout_max();
+    let timeout = Duration::from_secs(timeout);
+
+    let silent_addr = node.p2p.settings().read().await.peers[0].clone();
+    let mut silent = None;
+    for (eg, _) in &nodes {
+        if eg.p2p.settings().read().await.inbound_addrs.contains(&silent_addr) {
+            silent = Some(eg.clone());
+        }
+    }
+    let silent = silent.unwrap();
+    silent.synced.store(false, Ordering::Release);
+
+    let mut unresponsive = UnresponsivePeers::default();
+    let start = Instant::now();
+    node.sync_impl(dag_ts, true, &mut unresponsive).await.unwrap();
+    assert!(start.elapsed() >= timeout, "the silent peer should be asked");
+    assert!(!unresponsive.silent.is_empty());
+    assert!(unresponsive.silent.len() < node.p2p.hosts().peers().len());
+
+    let start = Instant::now();
+    node.sync_impl(dag_ts, true, &mut unresponsive).await.unwrap();
+    assert!(start.elapsed() < timeout, "the silent peer should not be asked again");
+
+    // With no other peer left it should be asked again
+    silent.synced.store(true, Ordering::Release);
+    unresponsive.silent.extend(node.p2p.hosts().peers().iter().map(|ch| ch.info.id));
+    node.sync_impl(dag_ts, true, &mut unresponsive).await.unwrap();
+    assert!(unresponsive.silent.is_empty());
 
     shutdown_network(&nodes).await;
 }
