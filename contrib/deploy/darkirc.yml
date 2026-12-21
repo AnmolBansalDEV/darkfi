@@ -2,7 +2,7 @@
   hosts: darkirc
   become: true
   gather_facts: false
-  serial: 2
+  serial: "{{ darkirc_serial | default(2) | int }}"
   any_errors_fatal: true
   force_handlers: true
   vars:

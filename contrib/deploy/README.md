@@ -72,3 +72,7 @@ To upgrade, build a new binary and run the playbook again. Nodes are
 restarted two at a time, and it stops if a node has not synced within
 30 minutes or is not reachable on IPv4 port 9600. Run it again to keep
 waiting for a slow sync.
+
+New nodes have no users yet, so they can be deployed all at once with
+`-e darkirc_serial=100`. For a slow sync, raise the limit with
+`-e darkirc_sync_timeout=3600`.
