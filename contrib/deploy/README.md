@@ -62,13 +62,13 @@ add `darkirc_tor=true` to the inventory:
 darkirc_tor=true
 ```
 
-Nodes then advertise `tor://<onion>:9600` too, with the Tor seeds from
-`bin/darkirc/config/darkirc-tor.toml`. Back up
-`/var/lib/tor/darkfi_darkirc` to keep a node's onion address when its
-server is rebuilt.
+Nodes then advertise `tor://<onion>:9600` too, and accept connections
+over Tor. They don't connect out over Tor, since enabling darkirc's tor
+profile raises the timeout of every sync request from 15 to 65 seconds.
+Back up `/var/lib/tor/darkfi_darkirc` to keep a node's onion address
+when its server is rebuilt.
 
 To upgrade, build a new binary and run the playbook again. Nodes are
 restarted two at a time, and it stops if a node has not synced within
-30 minutes, or 90 with Tor, or is not reachable on IPv4 port 9600. Run
-it again to keep waiting for a slow sync. With Tor, darkirc waits up to
-65 seconds for each peer instead of 15, so syncing takes longer.
+30 minutes or is not reachable on IPv4 port 9600. Run it again to keep
+waiting for a slow sync.

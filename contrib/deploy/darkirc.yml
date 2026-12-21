@@ -12,9 +12,9 @@
     darkirc_external: "{{ ['tcp+tls://' ~ darkirc_ipv4 ~ ':9600'] + (['tcp+tls://[' ~ darkirc_ipv6 ~ ']:9600'] if darkirc_ipv6 else []) }}"
     darkirc_inbound: "{{ ['tcp+tls://0.0.0.0:9600'] + (['tcp+tls://[::]:9600'] if darkirc_ipv6 else []) }}"
     darkirc_onion_service: "{{ darkirc_tor | default(false) | bool }}"
-    darkirc_profiles: "{{ ['tcp+tls', 'tor'] if darkirc_onion_service else ['tcp+tls'] }}"
-    darkirc_sync_timeout: "{{ 5400 if darkirc_onion_service else 1800 }}"
-    darkirc_onion_external: "{{ ['tor://' ~ (darkirc_onion.content | b64decode | trim) ~ ':9600'] }}"
+    darkirc_onion_external: "{{ ['tor://' ~ (darkirc_onion.content | b64decode | trim) ~ ':9600'] if darkirc_onion_service else [] }}"
+    darkirc_onion_inbound: "{{ ['tcp://127.0.0.1:9601'] if darkirc_onion_service else [] }}"
+    darkirc_sync_timeout: 1800
   tasks:
     - name: Wait for SSH
       ansible.builtin.wait_for_connection:
@@ -40,24 +40,7 @@
         that:
           - darkirc_clearnet is search('(?m)^external_addrs = .*[]]$')
           - darkirc_clearnet is search('(?m)^inbound = .*[]]$')
-          - darkirc_clearnet is search('(?m)^active_profiles = .*[]]$')
-          - darkirc_clearnet is not search('profiles."tor"')
-        fail_msg: darkirc-clearnet.toml needs single-line external_addrs, inbound and active_profiles settings and no tor profile
-
-    - name: Read the Tor config
-      ansible.builtin.set_fact:
-        darkirc_tor_parts: >-
-          {{ lookup('file', playbook_dir ~ '/../../bin/darkirc/config/darkirc-tor.toml').split('[net.profiles."tor"]') }}
-      when: darkirc_onion_service
-
-    - name: Check the Tor config
-      ansible.builtin.assert:
-        that:
-          - darkirc_tor_parts | length == 2
-          - darkirc_tor_parts[1] is search('(?m)^external_addrs = .*[]]$')
-          - darkirc_tor_parts[1] is search('(?m)^inbound = [[]"tcp://127[.]0[.]0[.]1:9601"[]]$')
-        fail_msg: darkirc-tor.toml needs one tor profile with a single-line external_addrs and inbound on tcp://127.0.0.1:9601
-      when: darkirc_onion_service
+        fail_msg: darkirc-clearnet.toml needs single-line external_addrs and inbound settings
 
     - name: Install sqlite
       ansible.builtin.apt:
@@ -138,14 +121,8 @@
       ansible.builtin.copy:
         content: |
           {{ darkirc_clearnet
-          | regex_replace('(?m)^external_addrs = .*[]]$', 'external_addrs = ' ~ (darkirc_external | to_json))
-          | regex_replace('(?m)^inbound = .*[]]$', 'inbound = ' ~ (darkirc_inbound | to_json))
-          | regex_replace('(?m)^active_profiles = .*[]]$', 'active_profiles = ' ~ (darkirc_profiles | to_json)) }}
-          {% if darkirc_onion_service %}
-
-          [net.profiles."tor"]{{ darkirc_tor_parts[1]
-          | regex_replace('(?m)^external_addrs = .*[]]$', 'external_addrs = ' ~ (darkirc_onion_external | to_json)) }}
-          {% endif %}
+          | regex_replace('(?m)^external_addrs = .*[]]$', 'external_addrs = ' ~ ((darkirc_external + darkirc_onion_external) | to_json))
+          | regex_replace('(?m)^inbound = .*[]]$', 'inbound = ' ~ ((darkirc_inbound + darkirc_onion_inbound) | to_json)) }}
         dest: /var/lib/darkirc/.config/darkfi/darkirc_config.toml
         owner: darkirc
         group: darkirc
